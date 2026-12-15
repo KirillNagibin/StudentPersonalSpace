@@ -1522,25 +1522,29 @@
             const fcIframe = document.getElementById('student-fc-iframe');
             if (fcIframe) {
                 getDoc(doc(db, 'courses', '_global_flashcards_')).then(fcSnap => {
-                    if (fcSnap.exists()) {
-                        const globalData = JSON.parse(fcSnap.data().json_data || '{}');
-                        const allowedStr = currentCourseData?.allowed_flashcards || '';
-                        let filteredData = {};
-                        
-                        if (allowedStr.trim() === '*' || allowedStr.trim() === '') {
-                            filteredData = globalData;
-                        } else {
-                            const allowedKeys = allowedStr.split(',').map(k => k.trim().toLowerCase());
-                            for (const key in globalData) {
-                                if (allowedKeys.includes(key.toLowerCase())) {
-                                    filteredData[key] = globalData[key];
-                                }
+                    const globalData = fcSnap.exists() ? JSON.parse(fcSnap.data().json_data || '{}') : {};
+                    const rawAllowed = currentCourseData ? (currentCourseData.allowed_flashcards ?? '*') : '';
+                    const allowedStr = rawAllowed.trim();
+                    let filteredData = {};
+                    
+                    if (allowedStr === '*') {
+                        filteredData = globalData;
+                    } else if (allowedStr !== '') {
+                        const allowedKeys = allowedStr.split(',').map(k => k.trim().toLowerCase()).filter(Boolean);
+                        for (const key in globalData) {
+                            if (allowedKeys.includes(key.toLowerCase())) {
+                                filteredData[key] = globalData[key];
                             }
                         }
-                        
-                        fcIframe.onload = () => { fcIframe.contentWindow.postMessage({ type: 'LOAD_FLASHCARDS', data: filteredData }, '*'); };
-                        fcIframe.contentWindow.postMessage({ type: 'LOAD_FLASHCARDS', data: filteredData }, '*');
                     }
+                    
+                    const sendCards = () => {
+                        if (fcIframe.contentWindow) {
+                            fcIframe.contentWindow.postMessage({ type: 'LOAD_FLASHCARDS', data: filteredData }, '*');
+                        }
+                    };
+                    fcIframe.onload = sendCards;
+                    sendCards();
                 }).catch(e => console.error("Ошибка загрузки базы карточек", e));
             }
         }
@@ -1897,7 +1901,7 @@
                 statusMsg.textContent = "Курс готов к заполнению. Нажмите 'Сохранить изменения' для сохранения.";
             };
 
-            function renderCourseFcCheckboxes(selectedStr = '') {
+            function renderCourseFcCheckboxes(selectedStr = '*') {
                 const container = document.getElementById('admin-course-fc-checkboxes');
                 if (!container) return;
                 
@@ -1906,14 +1910,14 @@
                     return;
                 }
                 
-                const isAll = (selectedStr.trim() === '*' || selectedStr.trim() === '');
-                const selectedArr = selectedStr.split(',').map(s => s.trim().toLowerCase());
+                const isAll = (selectedStr.trim() === '*');
+                const selectedArr = selectedStr.split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
                 
                 let html = `<label class="option-label" style="margin-bottom: 8px; background: rgba(255,255,255,0.05); padding: 8px; border-radius: 4px; display: flex; align-items: center;"><input type="checkbox" id="fc-check-all" value="*" ${isAll ? 'checked' : ''}><span style="font-weight: bold; margin-left: 8px;">Доступ ко всем темам (*)</span></label>`;
                 
                 Object.keys(adminFcState).forEach(key => {
                     const title = adminFcState[key].title;
-                    const isChecked = isAll || selectedArr.includes(key);
+                    const isChecked = isAll || selectedArr.includes(key.toLowerCase());
                     html += `<label class="option-label fc-topic-checkbox-label" style="margin-bottom: 4px; opacity: ${isAll ? '0.5' : '1'}; pointer-events: ${isAll ? 'none' : 'auto'}; display: flex; align-items: center;"><input type="checkbox" class="fc-topic-checkbox" value="${key}" ${isChecked ? 'checked' : ''} style="margin-right: 12px;">${title} <code style="margin-left: 8px; font-size: 0.8rem; color: var(--text-muted);">(${key})</code></label>`;
                 });
                 
@@ -1964,7 +1968,7 @@
                         document.getElementById('admin-skill-tree-url').value = data.skill_tree_url || '';
                         document.getElementById('admin-lesson-link').value = data.lesson_link || '';
                         
-                        renderCourseFcCheckboxes(data.allowed_flashcards || '');
+                        renderCourseFcCheckboxes(data.allowed_flashcards ?? '*');
                         
                         if (data.theory_links && Array.isArray(data.theory_links) && data.theory_links.length > 0) { data.theory_links.forEach(link => { typeof link === 'string' ? createTheoryLinkRow('', link) : createTheoryLinkRow(link.title, link.url); }); } else { createTheoryLinkRow(); }
                         if (data.hw_links && Array.isArray(data.hw_links) && data.hw_links.length > 0) { data.hw_links.forEach(link => createHwLinkRow(link.title, link.url)); } else { createHwLinkRow(); }
@@ -1982,7 +1986,7 @@
                     } else {
                         courseForm.querySelectorAll('input:not(.theory-link-url, .hw-link-title, .hw-link-url, .ref-link-title, .ref-link-url, .test-title, .test-url, .test-limit, .test-questions, .cp-title, .cp-url)').forEach(input => input.value = '');
                         createTheoryLinkRow(); createHwLinkRow(); createRefLinkRow();
-                        renderCourseFcCheckboxes('');
+                        renderCourseFcCheckboxes('*');
                     }
                     
                     courseForm.style.opacity = '1'; 

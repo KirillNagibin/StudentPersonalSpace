@@ -151,7 +151,7 @@
             <p class="text-sm md:text-base text-gray-400 mb-8">Выберите тему для повторения или запустите глобальный микс.</p>
 
             <!-- Большая кнопка "Случайные: Вся физика" -->
-            <button onclick="app.startPractice('all')" class="w-full relative overflow-hidden rounded-xl border border-green-500/30 bg-[#172417] p-6 md:p-8 mb-8 text-left transition-all hover:bg-[#1a2d1a] hover:border-green-500/50 group shadow-lg">
+            <button id="global-mix-btn" onclick="app.startPractice('all')" class="w-full relative overflow-hidden rounded-xl border border-green-500/30 bg-[#172417] p-6 md:p-8 mb-8 text-left transition-all hover:bg-[#1a2d1a] hover:border-green-500/50 group shadow-lg">
                 <div class="absolute right-0 top-0 opacity-10 transform translate-x-4 -translate-y-4 group-hover:scale-110 transition-transform duration-500 pointer-events-none">
                     <i data-lucide="zap" class="w-32 h-32 md:w-48 md:h-48"></i>
                 </div>
@@ -262,8 +262,11 @@
 
             handleMessage(event) {
                 if (event.data && event.data.type === 'LOAD_FLASHCARDS') {
-                    if (event.data.data && Object.keys(event.data.data).length > 0) {
+                    if (event.data.data && typeof event.data.data === 'object') {
                         this.database = event.data.data;
+                        if (document.getElementById('view-practice').classList.contains('view-active')) {
+                            this.returnToMenu();
+                        }
                         this.renderMenu();
                     }
                 }
@@ -271,12 +274,17 @@
 
             renderMenu() {
                 const grid = document.getElementById('menu-topics-grid');
+                const mixBtn = document.getElementById('global-mix-btn');
                 grid.innerHTML = ''; 
 
                 const topics = Object.keys(this.database);
 
+                if (mixBtn) {
+                    mixBtn.style.display = topics.length > 0 ? '' : 'none';
+                }
+
                 if (topics.length === 0) {
-                    grid.innerHTML = '<div class="col-span-full text-center text-gray-500 py-8">База карточек пуста.</div>';
+                    grid.innerHTML = '<div class="col-span-full text-center text-gray-500 py-8">Доступных карточек пока нет.</div>';
                     return;
                 }
 
