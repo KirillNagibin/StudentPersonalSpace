@@ -570,195 +570,329 @@
                                 </div>
                             </div>
                             
-                            <div id="admin-student-editor" style="display: none; flex-direction: column; gap: 24px;">
+                            <div id="admin-student-editor" style="display: none; flex-direction: column; gap: 20px;">
                                 
                                 <!-- Вкладки предметов для редактора ученика -->
-                                <div style="display: flex; gap: 16px; padding-bottom: 16px; border-bottom: 1px solid var(--border); flex-wrap: wrap;">
-                                    <button class="btn-secondary admin-subject-tab active" data-subject="physics"><i data-lucide="atom" style="width:18px; margin-right: 4px;"></i> Физика <span id="admin-tab-badge-physics" class="pending-tab-badge"></span></button>
-                                    <button class="btn-secondary admin-subject-tab" data-subject="math"><i data-lucide="calculator" style="width:18px; margin-right: 4px;"></i> Математика <span id="admin-tab-badge-math" class="pending-tab-badge"></span></button>
+                                <div style="display: flex; gap: 12px; padding-bottom: 14px; border-bottom: 1px solid var(--border); flex-wrap: wrap; align-items: center; justify-content: space-between;">
+                                    <div style="display: flex; gap: 12px; flex-wrap: wrap;">
+                                        <button class="btn-secondary admin-subject-tab active" data-subject="physics"><i data-lucide="atom" style="width:18px; margin-right: 4px;"></i> Физика <span id="admin-tab-badge-physics" class="pending-tab-badge"></span></button>
+                                        <button class="btn-secondary admin-subject-tab" data-subject="math"><i data-lucide="calculator" style="width:18px; margin-right: 4px;"></i> Математика <span id="admin-tab-badge-math" class="pending-tab-badge"></span></button>
+                                    </div>
+                                    <div id="cockpit-course-pill" style="font-size: 0.85rem; color: var(--text-muted); display: flex; align-items: center; gap: 8px;"></div>
                                 </div>
 
-                                <div class="card" style="margin-bottom: 0;">
-                                    <div class="form-row" style="align-items: flex-end;">
-                                        <div class="form-group" style="margin-bottom: 0; flex: 2;">
-                                            <label style="color: var(--text-muted); font-size: 0.85rem;">Назначенный курс (<span id="admin-subject-label">Физика</span>): <span id="current-student-course-display" style="color: var(--text-main); font-weight: 500;"></span></label>
-                                            <select id="admin-change-student-course" class="form-select" style="margin-top: 8px;">
-                                                <option value="">-- Выберите новый курс --</option>
-                                            </select>
+                                <!-- ВЕРХНИЙ РАБОЧИЙ РЯД: Текущее занятие + ДЗ на проверку -->
+                                <div class="cockpit-top-grid">
+                                    <div class="cockpit-hero-card lesson-card">
+                                        <div class="cockpit-hero-header">
+                                            <div class="cockpit-hero-title" style="color: var(--accent);">
+                                                <i data-lucide="book-open" style="width: 19px; height: 19px;"></i>
+                                                <span>Текущее занятие</span>
+                                            </div>
+                                            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                                                <button type="button" id="btn-cockpit-archive-now" class="btn-secondary" style="padding: 6px 12px; font-size: 0.82rem;">В архив →</button>
+                                                <button type="button" class="btn-primary cockpit-open-panel" data-panel="lesson" style="padding: 6px 14px; font-size: 0.82rem;">Редактировать</button>
+                                            </div>
                                         </div>
-                                        <div class="form-group" style="margin-bottom: 0; flex: 1; display: flex; align-items: center; padding-bottom: 12px;">
-                                            <label style="display:flex; align-items:center; gap:8px; cursor:pointer; color: var(--text-main); margin: 0;">
-                                                <input type="checkbox" id="admin-change-student-ind" style="width: 16px; height: 16px; accent-color: var(--accent);">
-                                                <span style="font-weight: 500; font-size: 0.9rem;">Индивидуально</span>
-                                            </label>
-                                        </div>
-                                        <button id="btn-change-student-course" class="btn-secondary" style="height: 100%;">Применить</button>
-                                        <span id="change-course-status" style="margin-left: 12px; font-size: 0.9rem; color: var(--accent);"></span>
+                                        <div id="cockpit-lesson-topic" class="cockpit-lesson-topic">Тема не задана</div>
+                                        <div id="cockpit-lesson-meta" class="cockpit-lesson-meta"></div>
+                                        <div id="cockpit-lesson-link-slot" style="margin-top: auto;"></div>
                                     </div>
-                                </div>
 
-                                <div class="card" style="padding: 0; border-color: var(--accent); background: linear-gradient(145deg, var(--bg-card) 0%, var(--accent-soft-subtle) 100%); overflow: hidden;">
-                                    <div class="accordion-header open" onclick="toggleAccordion(this)" style="margin-top: 0; border: none; background: transparent; padding: 24px; align-items: flex-start;">
-                                        <div style="display: flex; flex-direction: column; align-items: flex-start; gap: 8px;">
-                                            <span style="color: var(--accent); font-size: 1.1rem; font-weight: 600;"><i data-lucide="user" style="width: 18px; margin-right: 8px; vertical-align: middle;"></i>Управление индивидуальным занятием</span>
-                                            <span style="color: var(--text-muted); font-size: 0.85rem; text-transform: none; letter-spacing: normal; font-weight: 400;">Заполните эти поля, чтобы переопределить настройки курса для этого ученика.</span>
-                                        </div>
-                                        <i data-lucide="chevron-down" class="accordion-icon" style="color: var(--accent); margin-top: 4px;"></i>
-                                    </div>
-                                    <div class="accordion-content active" style="border: none; padding: 0 24px 24px 24px; background: transparent;">
-                                        
-                                        <div class="form-row" style="margin-bottom: 16px;">
-                                            <div class="form-group" style="flex: 2; margin-bottom: 0;">
-                                                <label>Персональная тема будущего занятия</label>
-                                                <input type="text" id="admin-pers-topic" class="form-input" placeholder="Переопределяет тему базового курса">
-                                            </div>
-                                            <div class="form-group" style="flex: 1; margin-bottom: 0;">
-                                                <label>Дедлайн ДЗ</label>
-                                                <input type="text" id="admin-pers-deadline" class="form-input" placeholder="Например: 12 мая до 20:00">
+                                    <div id="cockpit-pending-card" class="cockpit-hero-card pending-card">
+                                        <div class="cockpit-hero-header">
+                                            <div class="cockpit-hero-title">
+                                                <i data-lucide="inbox" style="width: 19px; height: 19px; color: var(--accent);"></i>
+                                                <span>ДЗ на проверку</span>
+                                                <span id="cockpit-pending-count" class="pending-tab-badge"></span>
                                             </div>
                                         </div>
-                                        <div class="form-row" style="margin-bottom: 24px;">
-                                            <div class="form-group" style="flex: 1; margin-bottom: 0;">
-                                                <label>Персональная ссылка на трансляцию/урок</label>
-                                                <input type="text" id="admin-pers-link" class="form-input" placeholder="Ссылка на Zoom, Google Meet и т.д.">
-                                            </div>
-                                            <div class="form-group" style="flex: 1; margin-bottom: 0;">
-                                                <label>URL графа Древа Навыков (Индивидуальный)</label>
-                                                <input type="text" id="admin-pers-skilltree" class="form-input" placeholder="Оставьте пустым, чтобы брать из курса">
-                                            </div>
-                                        </div>
-
-                                        <div style="border-top: 1px solid var(--accent); opacity: 0.8; margin-bottom: 24px;"></div>
-
-                                        <h4 style="margin: 0 0 16px 0; color: var(--text-main); font-size: 1rem;">Файлы и материалы для занятия</h4>
-                                        
-                                        <div class="form-group">
-                                            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-                                                <label style="margin: 0;">Персональная Теория (theory_links)</label>
-                                                <button id="admin-add-personal-theory" class="btn-secondary" style="padding: 6px 12px; font-size: 0.85rem;">+ Добавить теорию</button>
-                                            </div>
-                                            <div id="admin-personal-theory-container" style="display: flex; flex-direction: column; gap: 12px;"></div>
-                                        </div>
-
-                                        <div class="form-group">
-                                            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-                                                <label style="margin: 0;">Персональное ДЗ (hw_links)</label>
-                                                <button id="admin-add-personal-hw" class="btn-secondary" style="padding: 6px 12px; font-size: 0.85rem;">+ Добавить файл ДЗ</button>
-                                            </div>
-                                            <div id="admin-personal-hw-container" style="display: flex; flex-direction: column; gap: 12px;"></div>
-                                        </div>
-
-                                        <div class="form-group" style="margin-bottom: 0;">
-                                            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-                                                <label style="margin: 0;">Персональные Справочники (reference_links)</label>
-                                                <button id="admin-add-personal-ref" class="btn-secondary" style="padding: 6px 12px; font-size: 0.85rem;">+ Добавить справочник</button>
-                                            </div>
-                                            <div id="admin-personal-ref-container" style="display: flex; flex-direction: column; gap: 12px;"></div>
-                                        </div>
-
+                                        <div id="admin-pending-hw-list" style="display: flex; flex-direction: column; gap: 8px; max-height: 260px; overflow-y: auto;"></div>
                                     </div>
                                 </div>
 
-                                <div class="card" style="padding: 0; border: none; background: transparent;">
-                                    <div class="accordion-header open" onclick="toggleAccordion(this)" style="margin-top: 0; border-color: var(--accent);">
-                                        <span>ДЗ на проверку (Ожидающие)</span>
-                                        <i data-lucide="chevron-down" class="accordion-icon"></i>
-                                    </div>
-                                    <div class="accordion-content active" style="background-color: var(--bg-card); border-radius: 0 0 10px 10px; border-color: var(--accent);">
-                                        <div id="admin-pending-hw-list" style="display: flex; flex-direction: column; gap: 8px;"></div>
-                                    </div>
-                                </div>
-
-                                <div class="card" style="padding: 0; border: none; background: transparent;">
-                                    <div class="accordion-header" onclick="toggleAccordion(this)" style="margin-top: 0;">
-                                        <span>Архив и Контрольные точки</span>
-                                        <i data-lucide="chevron-down" class="accordion-icon"></i>
-                                    </div>
-                                    <div class="accordion-content" style="background-color: var(--bg-card); border-radius: 0 0 10px 10px;">
-                                        <div style="display: flex; flex-direction: column; gap: 24px;">
-                                            <div>
-                                                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-                                                    <h4 style="margin: 0; color: var(--text-main);">Пройденные темы</h4>
-                                                    <button id="btn-quick-archive-topic" class="btn-secondary" style="padding: 4px 10px; font-size: 0.8rem; border-color: var(--accent); color: var(--accent);">↓ Из активного курса</button>
-                                                </div>
-                                                <div class="form-row">
-                                                    <div class="form-group" style="margin-bottom: 0; flex: 2;"><input type="text" id="arch-t-title-input" class="form-input" placeholder="Тема занятия"></div>
-                                                    <div class="form-group" style="margin-bottom: 0; flex: 2;"><input type="text" id="arch-t-url-input" class="form-input" placeholder="URL материала (через пробел/Enter)"></div>
-                                                    <div class="form-group" style="margin-bottom: 0; flex: 3;"><textarea id="arch-t-notes-input" class="form-input" placeholder="Заметки" rows="2" style="resize: vertical;"></textarea></div>
-                                                    <div style="display: flex; flex-direction: column; gap: 6px;">
-                                                        <button id="btn-add-arch-topic" class="btn-secondary" style="padding: 10px 16px; flex: 1;">Добавить</button>
-                                                        <button id="btn-cancel-arch-topic" class="btn-secondary" style="display: none; padding: 6px 12px; font-size: 0.8rem; color: var(--text-muted);">Отмена</button>
-                                                    </div>
-                                                </div>
-                                                <details id="details-arch-topics" open style="display: none; margin-top: 16px;">
-                                                    <summary id="summary-arch-topics" style="cursor: pointer; padding: 8px 0; color: var(--accent-light); font-weight: 500;">Сохранённые темы</summary>
-                                                    <div id="admin-arch-topics-list" class="table-responsive" style="margin-top: 8px; margin-bottom: 0;"></div>
-                                                </details>
+                                <!-- НИЖНЯЯ СЕТКА КАРТОЧЕК (2 КОЛОНКИ) -->
+                                <div class="cockpit-tiles-grid">
+                                    <button type="button" class="cockpit-tile cockpit-open-panel" data-panel="topics">
+                                        <div class="cockpit-tile-icon"><i data-lucide="library" style="width: 20px; height: 20px;"></i></div>
+                                        <div class="cockpit-tile-body">
+                                            <div class="cockpit-tile-title">
+                                                <span>Пройденные темы</span>
+                                                <span id="tile-badge-topics" class="cockpit-badge">0</span>
                                             </div>
-
-                                            <div style="border-top: 1px solid var(--border); padding-top: 24px;">
-                                                <h4 style="margin: 0 0 12px 0; color: var(--text-main);">Контрольные точки (Активные)</h4>
-                                                <div id="admin-student-checkpoints-list" style="display: flex; flex-direction: column; gap: 8px;"></div>
-                                                <details id="details-arch-checkpoints" style="display: none; margin-top: 16px;">
-                                                    <summary id="summary-arch-checkpoints" style="cursor: pointer; padding: 8px 0; color: var(--accent-light); font-weight: 500;">Завершённые контрольные точки</summary>
-                                                    <div id="admin-arch-checkpoints-list" class="table-responsive" style="margin-top: 8px; margin-bottom: 0;"></div>
-                                                </details>
-                                            </div>
-
-                                            <div style="border-top: 1px solid var(--border); padding-top: 24px;">
-                                                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-                                                    <h4 style="margin: 0; color: var(--text-main);">Домашние задания</h4>
-                                                    <button id="btn-quick-archive-hw" class="btn-secondary" style="padding: 4px 10px; font-size: 0.8rem; border-color: var(--accent); color: var(--accent);">↓ Из активного курса</button>
-                                                </div>
-                                                <div class="form-row">
-                                                    <div style="flex: 2; display: flex; flex-direction: column; gap: 8px;">
-                                                        <input type="text" id="arch-h-title-input" class="form-input" placeholder="Название ДЗ">
-                                                        <input type="text" id="arch-h-hwurl-input" class="form-input" placeholder="URL задания (через пробел)">
-                                                    </div>
-                                                    <div style="flex: 3; display: flex; flex-direction: column; gap: 8px;">
-                                                        <textarea id="arch-h-solurl-input" class="form-input" placeholder="URL решения (через Enter)" rows="2" style="resize: vertical;"></textarea>
-                                                        <textarea id="arch-h-feedback-input" class="form-input" placeholder="Оценка / Обратная связь" rows="2" style="resize: vertical;"></textarea>
-                                                    </div>
-                                                    <div style="display: flex; flex-direction: column; gap: 6px;">
-                                                        <button id="btn-add-arch-hw" class="btn-secondary" style="flex: 1; padding: 10px 16px;">Добавить</button>
-                                                        <button id="btn-cancel-arch-hw" class="btn-secondary" style="display: none; padding: 6px 12px; font-size: 0.8rem; color: var(--text-muted);">Отмена</button>
-                                                    </div>
-                                                </div>
-                                                <details id="details-arch-hw" open style="display: none; margin-top: 16px;">
-                                                    <summary id="summary-arch-hw" style="cursor: pointer; padding: 8px 0; color: var(--accent-light); font-weight: 500;">Сохранённые ДЗ</summary>
-                                                    <div id="admin-arch-hw-list" class="table-responsive" style="margin-top: 8px; margin-bottom: 0;"></div>
-                                                </details>
-                                            </div>
+                                            <div id="tile-meta-topics" class="cockpit-tile-meta">Архив пуст</div>
+                                            <div id="tile-sub-topics" class="cockpit-tile-sub">Нажмите, чтобы открыть таблицу и добавить тему</div>
                                         </div>
-                                    </div>
-                                </div>
+                                    </button>
 
-                                <div class="card" style="padding: 0; overflow: hidden;">
-                                    <div class="card-header" style="padding: 24px 24px 0 24px; margin-bottom: 16px; flex-direction: column; align-items: flex-start; gap: 8px;">
-                                        <span style="color: var(--text-main); font-size: 1.1rem;">Древо навыков</span>
-                                        <div style="display: flex; align-items: center; justify-content: flex-start; width: 100%;">
-                                            <span id="admin-skilltree-link-display" style="font-size: 0.85rem; color: var(--accent); font-family: monospace; word-break: break-all;"></span>
-                                            <button id="btn-copy-skilltree" class="copy-btn" title="Копировать URL" style="display: none;"><i data-lucide="copy" style="width: 16px; height: 16px;"></i></button>
+                                    <button type="button" class="cockpit-tile cockpit-open-panel" data-panel="hw">
+                                        <div class="cockpit-tile-icon"><i data-lucide="clipboard-check" style="width: 20px; height: 20px;"></i></div>
+                                        <div class="cockpit-tile-body">
+                                            <div class="cockpit-tile-title">
+                                                <span>Архив ДЗ</span>
+                                                <span id="tile-badge-hw" class="cockpit-badge">0</span>
+                                            </div>
+                                            <div id="tile-meta-hw" class="cockpit-tile-meta">Архив пуст</div>
+                                            <div id="tile-sub-hw" class="cockpit-tile-sub">Задания, решения ученика и обратная связь</div>
                                         </div>
-                                    </div>
-                                    <div class="embed-container" style="height: 500px; border-top: 1px solid var(--border);">
-                                        <iframe id="admin-skilltree-frame" src=""></iframe>
-                                    </div>
+                                    </button>
+
+                                    <button type="button" class="cockpit-tile cockpit-open-panel" data-panel="checkpoints">
+                                        <div class="cockpit-tile-icon"><i data-lucide="flag" style="width: 20px; height: 20px;"></i></div>
+                                        <div class="cockpit-tile-body">
+                                            <div class="cockpit-tile-title">
+                                                <span>Контрольные точки</span>
+                                                <span id="tile-badge-checkpoints" class="cockpit-badge">0</span>
+                                            </div>
+                                            <div id="tile-meta-checkpoints" class="cockpit-tile-meta">Нет контрольных точек</div>
+                                            <div id="tile-sub-checkpoints" class="cockpit-tile-sub">Активные проверки и завершённые срезы</div>
+                                        </div>
+                                    </button>
+
+                                    <button type="button" class="cockpit-tile cockpit-open-panel" data-panel="tests">
+                                        <div class="cockpit-tile-icon"><i data-lucide="file-check-2" style="width: 20px; height: 20px;"></i></div>
+                                        <div class="cockpit-tile-body">
+                                            <div class="cockpit-tile-title">
+                                                <span>Тесты и результаты</span>
+                                                <span id="tile-badge-tests" class="cockpit-badge">0</span>
+                                            </div>
+                                            <div id="tile-meta-tests" class="cockpit-tile-meta">Нет тестов</div>
+                                            <div id="tile-sub-tests" class="cockpit-tile-sub">Просмотр баллов и сброс попыток</div>
+                                        </div>
+                                    </button>
+
+                                    <button type="button" class="cockpit-tile cockpit-open-panel" data-panel="skilltree">
+                                        <div class="cockpit-tile-icon"><i data-lucide="network" style="width: 20px; height: 20px;"></i></div>
+                                        <div class="cockpit-tile-body">
+                                            <div class="cockpit-tile-title">
+                                                <span>Древо навыков</span>
+                                                <span id="tile-badge-skilltree" class="cockpit-badge">Во весь экран</span>
+                                            </div>
+                                            <div id="tile-meta-skilltree" class="cockpit-tile-meta">Не назначено</div>
+                                            <div id="tile-sub-skilltree" class="cockpit-tile-sub">Интерактивный граф тем и прогресса</div>
+                                        </div>
+                                    </button>
+
+                                    <button type="button" class="cockpit-tile cockpit-open-panel" data-panel="settings">
+                                        <div class="cockpit-tile-icon"><i data-lucide="sliders" style="width: 20px; height: 20px;"></i></div>
+                                        <div class="cockpit-tile-body">
+                                            <div class="cockpit-tile-title">
+                                                <span>Настройки и курс</span>
+                                                <span id="tile-badge-settings" class="cockpit-badge">Курс</span>
+                                            </div>
+                                            <div id="tile-meta-settings" class="cockpit-tile-meta">Курс не назначен</div>
+                                            <div id="tile-sub-settings" class="cockpit-tile-sub">Смена курса и флаг индивидуального обучения</div>
+                                        </div>
+                                    </button>
                                 </div>
 
-                                <div class="card" style="padding: 0; border: none; background: transparent;">
-                                    <div class="accordion-header" onclick="toggleAccordion(this)" style="margin-top: 0;">
-                                        <span>Результаты тестов</span>
-                                        <i data-lucide="chevron-down" class="accordion-icon"></i>
-                                    </div>
-                                    <div class="accordion-content" style="background-color: var(--bg-card); border-radius: 0 0 10px 10px;">
-                                        <div id="admin-student-tests-container" style="display: flex; flex-direction: column;"></div>
-                                    </div>
-                                </div>
-
-                                <div>
+                                <div style="display: flex; align-items: center; gap: 16px;">
                                     <button id="admin-save-progress" class="btn-primary">Сохранить прогресс</button>
-                                    <span id="admin-progress-status" style="margin-left: 16px; color: var(--accent); font-size: 0.9rem;"></span>
+                                    <span id="admin-progress-status" style="color: var(--accent); font-size: 0.9rem;"></span>
+                                </div>
+
+                                <!-- ПОЛНОЭКРАННЫЙ ОВЕРЛЕЙ РЕДАКТОРА УЧЕНИКА -->
+                                <div id="student-panel-overlay" class="student-modal-overlay">
+                                    <div class="student-modal-dialog" role="dialog" aria-modal="true">
+                                        <div class="student-modal-header">
+                                            <div class="student-modal-identity">
+                                                <span id="student-modal-student-name">Ученик</span>
+                                                <span id="student-modal-subject-pill" class="tag blue" style="font-size: 0.72rem; padding: 3px 9px;">Физика</span>
+                                            </div>
+
+                                            <div class="student-modal-tabs">
+                                                <button type="button" class="student-modal-tab" data-panel="lesson"><i data-lucide="book-open" style="width: 15px; height: 15px;"></i> Занятие</button>
+                                                <button type="button" class="student-modal-tab" data-panel="topics"><i data-lucide="library" style="width: 15px; height: 15px;"></i> Темы</button>
+                                                <button type="button" class="student-modal-tab" data-panel="hw"><i data-lucide="clipboard-check" style="width: 15px; height: 15px;"></i> Архив ДЗ</button>
+                                                <button type="button" class="student-modal-tab" data-panel="checkpoints"><i data-lucide="flag" style="width: 15px; height: 15px;"></i> Срезы</button>
+                                                <button type="button" class="student-modal-tab" data-panel="tests"><i data-lucide="file-check-2" style="width: 15px; height: 15px;"></i> Тесты</button>
+                                                <button type="button" class="student-modal-tab" data-panel="skilltree"><i data-lucide="network" style="width: 15px; height: 15px;"></i> Древо</button>
+                                                <button type="button" class="student-modal-tab" data-panel="settings"><i data-lucide="sliders" style="width: 15px; height: 15px;"></i> Настройки</button>
+                                            </div>
+
+                                            <div class="student-modal-actions">
+                                                <span id="student-modal-save-status" style="font-size: 0.82rem; color: var(--accent);"></span>
+                                                <button type="button" id="student-modal-save-btn" class="btn-primary student-modal-save-btn">
+                                                    <span class="unsaved-dot"></span>
+                                                    <span>Сохранить</span>
+                                                </button>
+                                                <button type="button" id="student-modal-close-btn" class="student-modal-close" title="Закрыть (Esc)">
+                                                    <i data-lucide="x" style="width: 18px; height: 18px;"></i>
+                                                </button>
+                                            </div>
+                                        </div>
+
+                                        <div class="student-modal-body">
+                                            <!-- ПАНЕЛЬ 1: ТЕКУЩЕЕ ЗАНЯТИЕ -->
+                                            <div class="student-modal-panel" data-panel="lesson">
+                                                <div>
+                                                    <h2 style="margin: 0 0 6px 0; border: none; padding: 0;">Управление текущим занятием</h2>
+                                                    <p style="margin: 0; color: var(--text-muted); font-size: 0.9rem;">Заполните эти поля, чтобы переопределить настройки курса для этого ученика.</p>
+                                                </div>
+
+                                                <div class="card">
+                                                    <div class="form-row" style="margin-bottom: 16px;">
+                                                        <div class="form-group" style="flex: 2; margin-bottom: 0;">
+                                                            <label>Персональная тема будущего занятия</label>
+                                                            <input type="text" id="admin-pers-topic" class="form-input" placeholder="Переопределяет тему базового курса">
+                                                        </div>
+                                                        <div class="form-group" style="flex: 1; margin-bottom: 0;">
+                                                            <label>Дедлайн ДЗ</label>
+                                                            <input type="text" id="admin-pers-deadline" class="form-input" placeholder="Например: 12 мая до 20:00">
+                                                        </div>
+                                                    </div>
+                                                    <div class="form-row" style="margin-bottom: 24px;">
+                                                        <div class="form-group" style="flex: 1; margin-bottom: 0;">
+                                                            <label>Персональная ссылка на трансляцию/урок</label>
+                                                            <input type="text" id="admin-pers-link" class="form-input" placeholder="Ссылка на Zoom, Google Meet и т.д.">
+                                                        </div>
+                                                        <div class="form-group" style="flex: 1; margin-bottom: 0;">
+                                                            <label>URL графа Древа Навыков (Индивидуальный)</label>
+                                                            <input type="text" id="admin-pers-skilltree" class="form-input" placeholder="Оставьте пустым, чтобы брать из курса">
+                                                        </div>
+                                                    </div>
+
+                                                    <div style="border-top: 1px solid var(--border); margin-bottom: 20px;"></div>
+                                                    <h4 style="margin: 0 0 16px 0; color: var(--text-main); font-size: 1rem;">Файлы и материалы для занятия</h4>
+
+                                                    <div class="form-group">
+                                                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+                                                            <label style="margin: 0;">Персональная Теория (theory_links)</label>
+                                                            <button id="admin-add-personal-theory" class="btn-secondary" style="padding: 6px 12px; font-size: 0.85rem;">+ Добавить теорию</button>
+                                                        </div>
+                                                        <div id="admin-personal-theory-container" style="display: flex; flex-direction: column; gap: 12px;"></div>
+                                                    </div>
+
+                                                    <div class="form-group">
+                                                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+                                                            <label style="margin: 0;">Персональное ДЗ (hw_links)</label>
+                                                            <button id="admin-add-personal-hw" class="btn-secondary" style="padding: 6px 12px; font-size: 0.85rem;">+ Добавить файл ДЗ</button>
+                                                        </div>
+                                                        <div id="admin-personal-hw-container" style="display: flex; flex-direction: column; gap: 12px;"></div>
+                                                    </div>
+
+                                                    <div class="form-group" style="margin-bottom: 0;">
+                                                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+                                                            <label style="margin: 0;">Персональные Справочники (reference_links)</label>
+                                                            <button id="admin-add-personal-ref" class="btn-secondary" style="padding: 6px 12px; font-size: 0.85rem;">+ Добавить справочник</button>
+                                                        </div>
+                                                        <div id="admin-personal-ref-container" style="display: flex; flex-direction: column; gap: 12px;"></div>
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            <!-- ПАНЕЛЬ 2: ПРОЙДЕННЫЕ ТЕМЫ -->
+                                            <div class="student-modal-panel" data-panel="topics">
+                                                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+                                                    <h2 style="margin: 0; border: none; padding: 0;">Пройденные темы</h2>
+                                                    <button id="btn-quick-archive-topic" class="btn-secondary" style="padding: 6px 12px; font-size: 0.85rem; border-color: var(--accent); color: var(--accent);">↓ Из активного курса</button>
+                                                </div>
+
+                                                <div class="card">
+                                                    <div class="form-row">
+                                                        <div class="form-group" style="margin-bottom: 0; flex: 2;"><input type="text" id="arch-t-title-input" class="form-input" placeholder="Тема занятия"></div>
+                                                        <div class="form-group" style="margin-bottom: 0; flex: 2;"><input type="text" id="arch-t-url-input" class="form-input" placeholder="URL материала (через пробел/Enter)"></div>
+                                                        <div class="form-group" style="margin-bottom: 0; flex: 3;"><textarea id="arch-t-notes-input" class="form-input" placeholder="Заметки" rows="2" style="resize: vertical;"></textarea></div>
+                                                        <div style="display: flex; flex-direction: column; gap: 6px;">
+                                                            <button id="btn-add-arch-topic" class="btn-secondary" style="padding: 10px 16px; flex: 1;">Добавить</button>
+                                                            <button id="btn-cancel-arch-topic" class="btn-secondary" style="display: none; padding: 6px 12px; font-size: 0.8rem; color: var(--text-muted);">Отмена</button>
+                                                        </div>
+                                                    </div>
+                                                    <details id="details-arch-topics" open style="display: none; margin-top: 20px;">
+                                                        <summary id="summary-arch-topics" style="cursor: pointer; padding: 8px 0; color: var(--accent-light); font-weight: 500;">Сохранённые темы</summary>
+                                                        <div id="admin-arch-topics-list" class="table-responsive" style="margin-top: 8px; margin-bottom: 0;"></div>
+                                                    </details>
+                                                </div>
+                                            </div>
+
+                                            <!-- ПАНЕЛЬ 3: АРХИВ ДЗ -->
+                                            <div class="student-modal-panel" data-panel="hw">
+                                                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+                                                    <h2 style="margin: 0; border: none; padding: 0;">Домашние задания (Архив)</h2>
+                                                    <button id="btn-quick-archive-hw" class="btn-secondary" style="padding: 6px 12px; font-size: 0.85rem; border-color: var(--accent); color: var(--accent);">↓ Из активного курса</button>
+                                                </div>
+
+                                                <div class="card">
+                                                    <div class="form-row">
+                                                        <div style="flex: 2; display: flex; flex-direction: column; gap: 8px;">
+                                                            <input type="text" id="arch-h-title-input" class="form-input" placeholder="Название ДЗ">
+                                                            <input type="text" id="arch-h-hwurl-input" class="form-input" placeholder="URL задания (через пробел)">
+                                                        </div>
+                                                        <div style="flex: 3; display: flex; flex-direction: column; gap: 8px;">
+                                                            <textarea id="arch-h-solurl-input" class="form-input" placeholder="URL решения (через Enter)" rows="2" style="resize: vertical;"></textarea>
+                                                            <textarea id="arch-h-feedback-input" class="form-input" placeholder="Оценка / Обратная связь" rows="2" style="resize: vertical;"></textarea>
+                                                        </div>
+                                                        <div style="display: flex; flex-direction: column; gap: 6px;">
+                                                            <button id="btn-add-arch-hw" class="btn-secondary" style="flex: 1; padding: 10px 16px;">Добавить</button>
+                                                            <button id="btn-cancel-arch-hw" class="btn-secondary" style="display: none; padding: 6px 12px; font-size: 0.8rem; color: var(--text-muted);">Отмена</button>
+                                                        </div>
+                                                    </div>
+                                                    <details id="details-arch-hw" open style="display: none; margin-top: 20px;">
+                                                        <summary id="summary-arch-hw" style="cursor: pointer; padding: 8px 0; color: var(--accent-light); font-weight: 500;">Сохранённые ДЗ</summary>
+                                                        <div id="admin-arch-hw-list" class="table-responsive" style="margin-top: 8px; margin-bottom: 0;"></div>
+                                                    </details>
+                                                </div>
+                                            </div>
+
+                                            <!-- ПАНЕЛЬ 4: КОНТРОЛЬНЫЕ ТОЧКИ -->
+                                            <div class="student-modal-panel" data-panel="checkpoints">
+                                                <h2 style="margin: 0; border: none; padding: 0;">Контрольные точки</h2>
+                                                <div class="card">
+                                                    <h4 style="margin: 0 0 14px 0; color: var(--text-main);">Активные (на проверке)</h4>
+                                                    <div id="admin-student-checkpoints-list" style="display: flex; flex-direction: column; gap: 8px;"></div>
+                                                    <details id="details-arch-checkpoints" open style="display: none; margin-top: 20px;">
+                                                        <summary id="summary-arch-checkpoints" style="cursor: pointer; padding: 8px 0; color: var(--accent-light); font-weight: 500;">Завершённые контрольные точки</summary>
+                                                        <div id="admin-arch-checkpoints-list" class="table-responsive" style="margin-top: 8px; margin-bottom: 0;"></div>
+                                                    </details>
+                                                </div>
+                                            </div>
+
+                                            <!-- ПАНЕЛЬ 5: ТЕСТЫ -->
+                                            <div class="student-modal-panel" data-panel="tests">
+                                                <h2 style="margin: 0; border: none; padding: 0;">Результаты тестов</h2>
+                                                <div class="card">
+                                                    <div id="admin-student-tests-container" style="display: flex; flex-direction: column;"></div>
+                                                </div>
+                                            </div>
+
+                                            <!-- ПАНЕЛЬ 6: ДРЕВО НАВЫКОВ (ВО ВЕСЬ ЭКРАН) -->
+                                            <div class="student-modal-panel" data-panel="skilltree">
+                                                <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
+                                                    <h2 style="margin: 0; border: none; padding: 0;">Древо навыков</h2>
+                                                    <div style="display: flex; align-items: center; gap: 8px; max-width: 100%;">
+                                                        <span id="admin-skilltree-link-display" style="font-size: 0.82rem; color: var(--accent); font-family: monospace; word-break: break-all;"></span>
+                                                        <button id="btn-copy-skilltree" class="copy-btn" title="Копировать URL" style="display: none;"><i data-lucide="copy" style="width: 16px; height: 16px;"></i></button>
+                                                    </div>
+                                                </div>
+                                                <div class="embed-container" style="flex: 1; min-height: 400px; border: 1px solid var(--border); border-radius: 10px; overflow: hidden;">
+                                                    <iframe id="admin-skilltree-frame" src=""></iframe>
+                                                </div>
+                                            </div>
+
+                                            <!-- ПАНЕЛЬ 7: НАСТРОЙКИ И КУРС -->
+                                            <div class="student-modal-panel" data-panel="settings">
+                                                <h2 style="margin: 0; border: none; padding: 0;">Настройки курса ученика</h2>
+                                                <div class="card">
+                                                    <div class="form-row" style="align-items: flex-end;">
+                                                        <div class="form-group" style="margin-bottom: 0; flex: 2;">
+                                                            <label style="color: var(--text-muted); font-size: 0.85rem;">Назначенный курс (<span id="admin-subject-label">Физика</span>): <span id="current-student-course-display" style="color: var(--text-main); font-weight: 500;"></span></label>
+                                                            <select id="admin-change-student-course" class="form-select" style="margin-top: 8px;">
+                                                                <option value="">-- Выберите новый курс --</option>
+                                                            </select>
+                                                        </div>
+                                                        <div class="form-group" style="margin-bottom: 0; flex: 1; display: flex; align-items: center; padding-bottom: 12px;">
+                                                            <label style="display:flex; align-items:center; gap:8px; cursor:pointer; color: var(--text-main); margin: 0;">
+                                                                <input type="checkbox" id="admin-change-student-ind" style="width: 16px; height: 16px; accent-color: var(--accent);">
+                                                                <span style="font-weight: 500; font-size: 0.9rem;">Индивидуально</span>
+                                                            </label>
+                                                        </div>
+                                                        <button id="btn-change-student-course" class="btn-secondary" style="height: 100%;">Применить</button>
+                                                        <span id="change-course-status" style="margin-left: 12px; font-size: 0.9rem; color: var(--accent);"></span>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
                                 </div>
                             </div>
                         </div>

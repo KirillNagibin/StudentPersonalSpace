@@ -53,8 +53,10 @@ function setupAdminLogic() {
 
     const stickyBar = document.getElementById('admin-sticky-save-bar');
     const stickyBtn = document.getElementById('admin-sticky-save-btn');
+    const modalSaveBtn = document.getElementById('student-modal-save-btn');
     state.onUnsavedAdminChange = (hasUnsaved) => {
         if (stickyBar) stickyBar.classList.toggle('visible', hasUnsaved);
+        if (modalSaveBtn) modalSaveBtn.classList.toggle('has-unsaved', hasUnsaved);
     };
     if (stickyBtn) {
         stickyBtn.onclick = async () => {

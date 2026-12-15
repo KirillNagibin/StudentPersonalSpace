@@ -26,6 +26,197 @@ export function setupAdminStudents() {
     let adminArchiveState = { topics: [], hw: [], pending_hw: [], removed_pending_hw: [], checkpoints_results: {}, isLegacyPhysics: false };
     let adminArchiveEditState = { topic: -1, hw: -1, pendingHw: null };
     let adminSelectedCourseData = null;
+    let adminLatestTestsResults = {};
+    let pendingSkillTreeUrl = '';
+    let activeModalPanel = null;
+
+    const panelOverlay = document.getElementById('student-panel-overlay');
+
+    function ensureSkillTreeLoaded() {
+        const iframe = document.getElementById('admin-skilltree-frame');
+        const linkDisplay = document.getElementById('admin-skilltree-link-display');
+        const copyBtn = document.getElementById('btn-copy-skilltree');
+        if (!iframe) return;
+
+        const livePersTree = document.getElementById('admin-pers-skilltree')?.value.trim() || '';
+        const rawUrl = livePersTree || adminSelectedCourseData?.skill_tree_url || '';
+        pendingSkillTreeUrl = (rawUrl && state.selectedStudentUid)
+            ? buildSkillTreeUrl(rawUrl, state.selectedStudentUid, true)
+            : '';
+
+        if (pendingSkillTreeUrl) {
+            if (iframe.dataset.loadedUrl !== pendingSkillTreeUrl) {
+                iframe.src = pendingSkillTreeUrl;
+                iframe.dataset.loadedUrl = pendingSkillTreeUrl;
+            }
+            if (linkDisplay) linkDisplay.textContent = `URL: ${pendingSkillTreeUrl}`;
+            if (copyBtn) copyBtn.style.display = 'inline-flex';
+            iframe.parentElement.style.display = 'flex';
+        } else {
+            if (iframe.dataset.loadedUrl) {
+                iframe.src = '';
+                delete iframe.dataset.loadedUrl;
+            }
+            if (linkDisplay) linkDisplay.textContent = 'Древо навыков не назначено';
+            if (copyBtn) copyBtn.style.display = 'none';
+            iframe.parentElement.style.display = 'none';
+        }
+    }
+
+    function openStudentPanel(panelName) {
+        if (!panelOverlay || !panelName) return;
+        activeModalPanel = panelName;
+        const nameEl = document.getElementById('student-modal-student-name');
+        const subjPill = document.getElementById('student-modal-subject-pill');
+        if (nameEl) nameEl.textContent = state.adminRawUserData?.name || 'Ученик';
+        if (subjPill) {
+            const isMath = state.adminCurrentSubject === 'math';
+            subjPill.textContent = isMath ? 'Математика' : 'Физика';
+            subjPill.className = `tag ${isMath ? 'green' : 'blue'}`;
+            subjPill.style.cssText = 'font-size: 0.72rem; padding: 3px 9px;';
+        }
+
+        panelOverlay.querySelectorAll('.student-modal-tab').forEach(tab => {
+            tab.classList.toggle('active', tab.dataset.panel === panelName);
+        });
+        panelOverlay.querySelectorAll('.student-modal-panel').forEach(panel => {
+            panel.classList.toggle('active', panel.dataset.panel === panelName);
+        });
+
+        panelOverlay.classList.add('open');
+        const body = panelOverlay.querySelector('.student-modal-body');
+        if (body) body.scrollTop = 0;
+
+        if (panelName === 'skilltree') {
+            ensureSkillTreeLoaded();
+        }
+        if (window.lucide) window.lucide.createIcons({ root: panelOverlay });
+    }
+
+    function closeStudentPanel() {
+        if (!panelOverlay) return;
+        panelOverlay.classList.remove('open');
+        activeModalPanel = null;
+        updateCockpitSummaries();
+    }
+
+    function updateCockpitSummaries() {
+        const isMath = state.adminCurrentSubject === 'math';
+        const courseId = isMath
+            ? (state.adminRawUserData?.math_course_id || '')
+            : (state.adminRawUserData?.physics_course_id || state.adminRawUserData?.course_id || '');
+        const isInd = state.adminRawUserData?.is_individual === true;
+
+        const coursePill = document.getElementById('cockpit-course-pill');
+        if (coursePill) {
+            coursePill.innerHTML = `<span>Курс: <strong style="color: var(--text-main);">${escapeHtml(courseId || 'Не назначен')}</strong></span>`
+                + (isInd ? '<span class="tag green" style="font-size: 0.7rem; padding: 2px 8px;">Индивидуально</span>' : '');
+        }
+
+        // 1. Текущее занятие
+        const persTopic = document.getElementById('admin-pers-topic')?.value.trim() || '';
+        const courseTopic = adminSelectedCourseData?.topic_title || '';
+        const topicEl = document.getElementById('cockpit-lesson-topic');
+        if (topicEl) {
+            if (persTopic) {
+                topicEl.textContent = persTopic;
+                topicEl.style.color = 'var(--text-main)';
+            } else if (courseTopic) {
+                topicEl.innerHTML = `${escapeHtml(courseTopic)} <span style="font-size: 0.78rem; font-weight: 400; color: var(--text-muted);">(из курса)</span>`;
+            } else {
+                topicEl.textContent = 'Тема занятия не задана';
+                topicEl.style.color = 'var(--text-muted)';
+            }
+        }
+
+        const persDeadline = document.getElementById('admin-pers-deadline')?.value.trim() || '';
+        const finalDeadline = persDeadline || adminSelectedCourseData?.hw_deadline || '';
+        const countDomLinks = (container, cls) => {
+            if (!container) return 0;
+            let n = 0;
+            container.querySelectorAll('.' + cls).forEach(el => { if (el.value.trim()) n++; });
+            return n;
+        };
+        const theoryCount = countDomLinks(persTheoryContainer, 'pers-theory-url') + (adminSelectedCourseData?.theory_links?.length || 0);
+        const hwFilesCount = countDomLinks(persHwContainer, 'pers-hw-url') + (adminSelectedCourseData?.hw_links?.length || 0);
+        const refCount = countDomLinks(persRefContainer, 'pers-ref-url') + (adminSelectedCourseData?.reference_links?.length || 0);
+
+        const lessonMetaEl = document.getElementById('cockpit-lesson-meta');
+        if (lessonMetaEl) {
+            const parts = [];
+            if (finalDeadline) parts.push(`<span>Дедлайн: <strong style="color: var(--text-main);">${escapeHtml(finalDeadline)}</strong></span>`);
+            parts.push(`<span>Теория: ${theoryCount} • ДЗ: ${hwFilesCount} • Справ.: ${refCount}</span>`);
+            lessonMetaEl.innerHTML = parts.join('');
+        }
+
+        const persLink = document.getElementById('admin-pers-link')?.value.trim() || '';
+        const finalLessonLink = persLink || adminSelectedCourseData?.lesson_link || '';
+        const linkSlot = document.getElementById('cockpit-lesson-link-slot');
+        if (linkSlot) {
+            if (finalLessonLink) {
+                linkSlot.innerHTML = `<a href="${escapeHtml(finalLessonLink)}" target="_blank" rel="noopener noreferrer" class="pdf-link" style="font-size: 0.88rem;"><i data-lucide="external-link" style="width: 15px; height: 15px;"></i> Открыть ссылку на урок</a>`;
+            } else {
+                linkSlot.innerHTML = `<span style="font-size: 0.84rem; color: var(--text-muted);">Ссылка на урок не добавлена</span>`;
+            }
+        }
+
+        // 2. Пройденные темы
+        const topics = adminArchiveState.topics || [];
+        const lastTopic = topics.length > 0 ? topics[topics.length - 1] : null;
+        document.getElementById('tile-badge-topics').textContent = String(topics.length);
+        document.getElementById('tile-meta-topics').textContent = lastTopic ? `Последняя: ${lastTopic.title || 'Без названия'}` : 'Архив тем пуст';
+        document.getElementById('tile-sub-topics').textContent = lastTopic
+            ? (lastTopic.material_url ? 'Есть ссылка на материалы' : 'Без ссылки на материалы')
+            : 'Нажмите, чтобы открыть таблицу и добавить тему';
+
+        // 3. Архив ДЗ
+        const hws = adminArchiveState.hw || [];
+        const lastHw = hws.length > 0 ? hws[hws.length - 1] : null;
+        document.getElementById('tile-badge-hw').textContent = String(hws.length);
+        document.getElementById('tile-meta-hw').textContent = lastHw ? `Последнее: ${lastHw.hw_title || 'Без названия'}` : 'Архив ДЗ пуст';
+        document.getElementById('tile-sub-hw').textContent = lastHw
+            ? (lastHw.feedback ? `Оценка: ${lastHw.feedback}` : 'Без комментария')
+            : 'Задания, решения ученика и обратная связь';
+
+        // 4. Контрольные точки
+        const cps = adminSelectedCourseData?.checkpoints_list || [];
+        const activeCps = cps.filter(c => c.status === 'yellow');
+        const doneCps = cps.filter(c => c.status === 'green');
+        document.getElementById('tile-badge-checkpoints').textContent = activeCps.length > 0 ? `${activeCps.length} акт.` : String(doneCps.length);
+        document.getElementById('tile-meta-checkpoints').textContent = cps.length > 0
+            ? `Активных: ${activeCps.length} • Завершено: ${doneCps.length}`
+            : 'В курсе нет контрольных точек';
+        document.getElementById('tile-sub-checkpoints').textContent = activeCps.length > 0
+            ? `На проверке: ${activeCps[0].title || 'Срез'}`
+            : 'Активные проверки и завершённые срезы';
+
+        // 5. Тесты
+        const tests = adminSelectedCourseData?.tests_list || [];
+        const completedTests = tests.filter(t => hasTestScore(adminLatestTestsResults[t.id])).length;
+        document.getElementById('tile-badge-tests').textContent = tests.length > 0 ? `${completedTests}/${tests.length}` : '0';
+        document.getElementById('tile-meta-tests').textContent = tests.length > 0
+            ? `Пройдено ${completedTests} из ${tests.length}`
+            : 'В курсе нет тестов';
+        document.getElementById('tile-sub-tests').textContent = 'Просмотр баллов и сброс попыток';
+
+        // 6. Древо навыков
+        const persTree = document.getElementById('admin-pers-skilltree')?.value.trim() || '';
+        const courseTree = adminSelectedCourseData?.skill_tree_url || '';
+        const finalTree = persTree || courseTree;
+        document.getElementById('tile-badge-skilltree').textContent = persTree ? 'Индивид.' : (courseTree ? 'Из курса' : 'Нет');
+        document.getElementById('tile-meta-skilltree').textContent = finalTree ? 'Назначено — открыть во весь экран' : 'Древо навыков не назначено';
+        document.getElementById('tile-sub-skilltree').textContent = finalTree || 'Укажите URL в «Текущем занятии» или в курсе';
+
+        // 7. Настройки и курс
+        document.getElementById('tile-badge-settings').textContent = isInd ? 'Индивид.' : 'Курс';
+        document.getElementById('tile-meta-settings').textContent = courseId ? `Курс: ${courseId}` : 'Курс не назначен';
+        const datesInfo = (adminSelectedCourseData?.start_date && adminSelectedCourseData?.end_date)
+            ? `Срок курса: ${adminSelectedCourseData.start_date} — ${adminSelectedCourseData.end_date}`
+            : 'Смена курса и флаг индивидуального обучения';
+        document.getElementById('tile-sub-settings').textContent = datesInfo;
+
+        if (window.lucide && linkSlot) window.lucide.createIcons({ root: linkSlot });
+    }
 
     function createPersonalLinkRow(container, titleCls, urlCls, titleVal = '', urlVal = '') {
         const row = document.createElement('div');
@@ -126,6 +317,14 @@ export function setupAdminStudents() {
         const visibleItems = allItems.filter(hw => !hw.subject || hw.subject === currentSubj);
         const otherCount = allItems.filter(hw => hw.subject === otherSubj).length;
 
+        const pendingCard = document.getElementById('cockpit-pending-card');
+        const pendingCountBadge = document.getElementById('cockpit-pending-count');
+        if (pendingCard) pendingCard.classList.toggle('has-pending', visibleItems.length > 0);
+        if (pendingCountBadge) {
+            pendingCountBadge.textContent = visibleItems.length > 0 ? String(visibleItems.length) : '';
+            pendingCountBadge.classList.toggle('visible', visibleItems.length > 0);
+        }
+
         if (visibleItems.length === 0) {
             const emptyMsg = document.createElement('div');
             emptyMsg.style.cssText = 'color: var(--text-muted); font-size: 0.9rem;';
@@ -211,13 +410,7 @@ export function setupAdminStudents() {
                 document.getElementById('arch-h-solurl-input').value = (item.file_urls || []).join('\n');
                 document.getElementById('arch-h-feedback-input').value = '';
 
-                const headers = document.querySelectorAll('.accordion-header span');
-                headers.forEach(h => {
-                    if (h.textContent.includes("Архив и Контрольные точки") && !h.parentElement.classList.contains('open')) {
-                        h.parentElement.click();
-                    }
-                });
-
+                openStudentPanel('hw');
                 document.getElementById('arch-h-feedback-input').focus();
                 state.hasUnsavedAdminChanges = true;
             };
@@ -518,35 +711,39 @@ export function setupAdminStudents() {
 
         if (treeUrl && treeUrl.trim()) {
             const finalUrl = buildSkillTreeUrl(treeUrl, state.selectedStudentUid, true);
-            if (iframe.dataset.loadedUrl !== finalUrl) {
-                iframe.src = finalUrl;
-                iframe.dataset.loadedUrl = finalUrl;
-            }
+            pendingSkillTreeUrl = finalUrl;
             linkDisplay.textContent = `URL: ${finalUrl}`;
-            iframe.parentElement.style.display = 'block';
             copyBtn.style.display = 'inline-flex';
+            if (activeModalPanel === 'skilltree') {
+                ensureSkillTreeLoaded();
+            } else {
+                iframe.parentElement.style.display = 'flex';
+            }
 
             copyBtn.onclick = () => {
-                try {
-                    navigator.clipboard.writeText(finalUrl);
+                const urlToCopy = pendingSkillTreeUrl;
+                if (!urlToCopy) return;
+                const flashCheck = () => {
                     const oldHtml = copyBtn.innerHTML;
                     copyBtn.innerHTML = '<i data-lucide="check" style="width: 16px; height: 16px; color: var(--accent);"></i>';
-                    if (window.lucide) window.lucide.createIcons();
-                    setTimeout(() => { copyBtn.innerHTML = oldHtml; if (window.lucide) window.lucide.createIcons(); }, 2000);
+                    if (window.lucide) window.lucide.createIcons({ root: copyBtn });
+                    setTimeout(() => { copyBtn.innerHTML = oldHtml; if (window.lucide) window.lucide.createIcons({ root: copyBtn }); }, 2000);
+                };
+                try {
+                    navigator.clipboard.writeText(urlToCopy);
+                    flashCheck();
                 } catch (err) {
                     const textArea = document.createElement("textarea");
-                    textArea.value = finalUrl;
+                    textArea.value = urlToCopy;
                     document.body.appendChild(textArea);
                     textArea.select();
                     document.execCommand("copy");
                     document.body.removeChild(textArea);
-                    const oldHtml = copyBtn.innerHTML;
-                    copyBtn.innerHTML = '<i data-lucide="check" style="width: 16px; height: 16px; color: var(--accent);"></i>';
-                    if (window.lucide) window.lucide.createIcons();
-                    setTimeout(() => { copyBtn.innerHTML = oldHtml; if (window.lucide) window.lucide.createIcons(); }, 2000);
+                    flashCheck();
                 }
             };
         } else {
+            pendingSkillTreeUrl = '';
             if (iframe.dataset.loadedUrl) {
                 iframe.src = '';
                 delete iframe.dataset.loadedUrl;
@@ -558,7 +755,8 @@ export function setupAdminStudents() {
 
         const adminTestsContainerList = document.getElementById('admin-student-tests-container');
         adminTestsContainerList.innerHTML = '';
-        const results = progressData.tests_results || {};
+        const results = { ...(progressData.tests_results || {}) };
+        adminLatestTestsResults = results;
 
         if (courseData && courseData.tests_list && courseData.tests_list.length > 0) {
             courseData.tests_list.forEach(test => {
@@ -603,6 +801,8 @@ export function setupAdminStudents() {
                                     tests_results: { [btn.dataset.testid]: deleteField() }
                                 }
                             }, { merge: true });
+                            delete adminLatestTestsResults[btn.dataset.testid];
+                            updateCockpitSummaries();
                             btn.parentElement.innerHTML = '<span style="color: var(--text-muted); font-size: 0.9rem;">Сброшено.</span>';
                         } catch (err) { console.error(err); }
                     } else {
@@ -724,16 +924,74 @@ export function setupAdminStudents() {
         adminArchiveState.hw = progressData.archive_hw || [];
 
         renderAdminArchiveLists();
+        updateCockpitSummaries();
 
         if (window.lucide) window.lucide.createIcons();
         document.getElementById('admin-student-editor').style.display = 'flex';
     }
+
+    document.querySelectorAll('.cockpit-open-panel').forEach(el => {
+        el.onclick = (e) => {
+            e.preventDefault();
+            openStudentPanel(el.dataset.panel);
+        };
+    });
+
+    document.getElementById('btn-cockpit-archive-now').onclick = (e) => {
+        e.preventDefault();
+        document.getElementById('btn-quick-archive-topic').click();
+        openStudentPanel('topics');
+        document.getElementById('arch-t-notes-input').focus();
+    };
+
+    if (panelOverlay) {
+        panelOverlay.querySelectorAll('.student-modal-tab').forEach(tab => {
+            tab.onclick = (e) => {
+                e.preventDefault();
+                openStudentPanel(tab.dataset.panel);
+            };
+        });
+        panelOverlay.addEventListener('click', (e) => {
+            if (e.target === panelOverlay) closeStudentPanel();
+        });
+    }
+
+    document.getElementById('student-modal-close-btn').onclick = (e) => {
+        e.preventDefault();
+        closeStudentPanel();
+    };
+
+    document.getElementById('student-modal-save-btn').onclick = async (e) => {
+        e.preventDefault();
+        const modalBtn = document.getElementById('student-modal-save-btn');
+        const modalStatus = document.getElementById('student-modal-save-status');
+        const saveBtn = document.getElementById('admin-save-progress');
+        if (!saveBtn || saveBtn.disabled) return;
+        modalBtn.disabled = true;
+        try {
+            await saveBtn.onclick();
+            updateCockpitSummaries();
+            if (modalStatus) {
+                modalStatus.textContent = 'Сохранено!';
+                setTimeout(() => { modalStatus.textContent = ''; }, 2500);
+            }
+        } finally {
+            modalBtn.disabled = false;
+        }
+    };
+
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && panelOverlay && panelOverlay.classList.contains('open')) {
+            closeStudentPanel();
+        }
+    });
 
     document.querySelectorAll('.admin-subject-tab').forEach(btn => {
         btn.onclick = async (e) => {
             if (state.hasUnsavedAdminChanges && state.triggerAdminAutoSave) {
                 await state.triggerAdminAutoSave();
             }
+            closeStudentPanel();
             const target = e.target.closest('.admin-subject-tab');
             if (!target) return;
             setAdminSubjectUI(target.dataset.subject);
@@ -796,6 +1054,7 @@ export function setupAdminStudents() {
         if (state.hasUnsavedAdminChanges && state.triggerAdminAutoSave) {
             await state.triggerAdminAutoSave();
         }
+        closeStudentPanel();
 
         state.selectedStudentUid = e.target.value;
         const editor = document.getElementById('admin-student-editor');
@@ -1035,6 +1294,7 @@ export function setupAdminStudents() {
             adminArchiveState.isLegacyPhysics = false;
             status.textContent = "Успешно сохранено!";
             state.hasUnsavedAdminChanges = false;
+            updateCockpitSummaries();
             if (hadRemovedPending) fetchStudentsForAdmin();
             setTimeout(() => { status.textContent = ""; }, 3000);
         } catch (error) {
