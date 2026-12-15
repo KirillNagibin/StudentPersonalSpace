@@ -1988,6 +1988,8 @@
                 } catch (error) { console.error("Ошибка загрузки учеников:", error); }
             }
 
+            let activeAdminCourseId = '';
+
             async function fetchCoursesForSelects() {
                 try {
                     const coursesSnap = await getDocs(collection(db, 'courses'));
@@ -1995,16 +1997,41 @@
                     const mathSelect = document.getElementById('admin-new-student-math');
                     const changeCourseSelect = document.getElementById('admin-change-student-course');
                     const courseIdSelect = document.getElementById('admin-course-id');
-                    
+
+                    const prevPhys = physSelect ? physSelect.value : '';
+                    const prevMath = mathSelect ? mathSelect.value : '';
+                    const prevChange = changeCourseSelect ? changeCourseSelect.value : '';
+                    const prevCourseId = courseIdSelect ? courseIdSelect.value : '';
+
+                    const courseIds = [];
                     let optionsHtml = '<option value="">-- Выберите курс --</option>';
                     coursesSnap.forEach(c => {
-                        if (c.id !== '_global_flashcards_') optionsHtml += `<option value="${c.id}">${c.id}</option>`;
+                        if (c.id !== '_global_flashcards_') {
+                            courseIds.push(c.id);
+                            optionsHtml += `<option value="${c.id}">${c.id}</option>`;
+                        }
                     });
-                    
-                    if(physSelect) physSelect.innerHTML = optionsHtml;
-                    if(mathSelect) mathSelect.innerHTML = optionsHtml;
-                    if(changeCourseSelect) changeCourseSelect.innerHTML = optionsHtml;
-                    if(courseIdSelect) courseIdSelect.innerHTML = optionsHtml;
+
+                    const applyOptions = (selectEl, prevVal, preserveUnsavedOption = false) => {
+                        if (!selectEl) return;
+                        selectEl.innerHTML = optionsHtml;
+                        if (prevVal) {
+                            if (courseIds.includes(prevVal)) {
+                                selectEl.value = prevVal;
+                            } else if (preserveUnsavedOption) {
+                                const tempOpt = document.createElement('option');
+                                tempOpt.value = prevVal;
+                                tempOpt.textContent = prevVal;
+                                selectEl.appendChild(tempOpt);
+                                selectEl.value = prevVal;
+                            }
+                        }
+                    };
+
+                    applyOptions(physSelect, prevPhys);
+                    applyOptions(mathSelect, prevMath);
+                    applyOptions(changeCourseSelect, prevChange);
+                    applyOptions(courseIdSelect, prevCourseId, true);
                 } catch (e) { console.error(e); }
             }
 
@@ -2017,7 +2044,7 @@
                 document.getElementById('new-course-id-input').focus();
             };
 
-            document.getElementById('confirm-create-course').onclick = () => {
+            document.getElementById('confirm-create-course').onclick = async () => {
                 const newId = document.getElementById('new-course-id-input').value.trim();
                 const adminCourseSelect = document.getElementById('admin-course-id');
                 const statusMsg = document.getElementById('admin-save-status');
@@ -2025,7 +2052,11 @@
                 if (!newId) return;
 
                 document.getElementById('course-create-modal').classList.remove('active');
-                
+
+                if (hasUnsavedAdminChanges && activeAdminCourseId && activeAdminCourseId !== newId) {
+                    await saveCurrentAdminCourse(activeAdminCourseId);
+                }
+
                 let optionExists = Array.from(adminCourseSelect.options).some(opt => opt.value === newId);
                 if (!optionExists) {
                     const newOpt = document.createElement('option');
@@ -2034,9 +2065,9 @@
                     adminCourseSelect.appendChild(newOpt);
                 }
                 adminCourseSelect.value = newId;
-                
-                adminCourseSelect.dispatchEvent(new Event('change'));
-                
+
+                await loadCourseData(newId);
+
                 statusMsg.textContent = "Курс готов к заполнению. Нажмите 'Сохранить изменения' для сохранения.";
             };
 
@@ -2080,11 +2111,13 @@
                 });
             }
 
-            async function loadCourseData() {
+            async function loadCourseData(targetCourseId) {
                 const adminCourseSelect = document.getElementById('admin-course-id');
                 const courseForm = document.getElementById('admin-course-form');
-                const courseId = adminCourseSelect.value.trim();
+                const courseId = (targetCourseId !== undefined ? targetCourseId : adminCourseSelect.value).trim();
                 if (!courseId) {
+                    activeAdminCourseId = '';
+                    hasUnsavedAdminChanges = false;
                     courseForm.style.opacity = '0.5';
                     courseForm.style.pointerEvents = 'none';
                     return;
@@ -2128,6 +2161,8 @@
                         renderCourseFcCheckboxes('*');
                     }
                     
+                    activeAdminCourseId = courseId;
+                    hasUnsavedAdminChanges = false;
                     courseForm.style.opacity = '1'; 
                     courseForm.style.pointerEvents = 'auto';
                 } catch (error) { 
@@ -2135,17 +2170,10 @@
                 }
             }
 
-            document.getElementById('admin-course-id').addEventListener('change', async () => {
-                if (hasUnsavedAdminChanges) {
-                    await window.triggerAdminAutoSave();
-                }
-                loadCourseData();
-            });
-
-            document.getElementById('admin-save-course').onclick = async () => {
+            async function saveCurrentAdminCourse(explicitCourseId) {
                 const saveBtn = document.getElementById('admin-save-course');
                 const statusMsg = document.getElementById('admin-save-status');
-                const courseId = document.getElementById('admin-course-id').value.trim();
+                const courseId = (explicitCourseId || activeAdminCourseId || document.getElementById('admin-course-id').value).trim();
                 if (!courseId) return;
 
                 saveBtn.disabled = true; saveBtn.innerHTML = "Сохранение..."; statusMsg.textContent = "";
@@ -2206,10 +2234,28 @@
 
                 try {
                     await setDoc(doc(db, 'courses', courseId), courseData, { merge: true });
-                    statusMsg.textContent = "Успешно сохранено!"; fetchCoursesForSelects(); 
+                    statusMsg.textContent = "Успешно сохранено!";
+                    await fetchCoursesForSelects();
                     setTimeout(() => statusMsg.textContent = "", 3000);
                     hasUnsavedAdminChanges = false;
-                } catch (error) { statusMsg.textContent = "Ошибка при сохранении."; } finally { saveBtn.disabled = false; saveBtn.innerHTML = "Сохранить изменения курса"; }
+                } catch (error) {
+                    console.error("Ошибка сохранения курса:", error);
+                    statusMsg.textContent = "Ошибка при сохранении.";
+                } finally {
+                    saveBtn.disabled = false; saveBtn.innerHTML = "Сохранить изменения курса";
+                }
+            }
+
+            document.getElementById('admin-course-id').addEventListener('change', async () => {
+                const nextCourseId = document.getElementById('admin-course-id').value.trim();
+                if (hasUnsavedAdminChanges && activeAdminCourseId && activeAdminCourseId !== nextCourseId) {
+                    await saveCurrentAdminCourse(activeAdminCourseId);
+                }
+                await loadCourseData(nextCourseId);
+            });
+
+            document.getElementById('admin-save-course').onclick = async () => {
+                await saveCurrentAdminCourse();
             };
 
             document.getElementById('btn-create-student').onclick = async (e) => {
@@ -2315,7 +2361,7 @@
             document.getElementById('admin-add-personal-hw').onclick = (e) => { e.preventDefault(); createPersonalLinkRow(persHwContainer, 'pers-hw-title', 'pers-hw-url'); hasUnsavedAdminChanges = true; };
             document.getElementById('admin-add-personal-ref').onclick = (e) => { e.preventDefault(); createPersonalLinkRow(persRefContainer, 'pers-ref-title', 'pers-ref-url'); hasUnsavedAdminChanges = true; };
 
-            let adminArchiveState = { topics: [], hw: [], pending_hw: [], removed_pending_hw: [] };
+            let adminArchiveState = { topics: [], hw: [], pending_hw: [], removed_pending_hw: [], checkpoints_results: {}, isLegacyPhysics: false };
             let adminArchiveEditState = { topic: -1, hw: -1, pendingHw: null };
             let adminSelectedCourseData = null;
 
@@ -2347,10 +2393,12 @@
                 adminSelectedCourseData = courseData;
 
                 let progressDataAll = {};
+                let isLegacyPhysicsDoc = false;
                 const progressSnap = await getDoc(doc(db, 'students_progress', selectedStudentUid));
                 if (progressSnap.exists()) {
                     progressDataAll = progressSnap.data();
                     if (!progressDataAll.physics && !progressDataAll.math) {
+                        isLegacyPhysicsDoc = (adminCurrentSubject === 'physics');
                         progressDataAll.physics = {
                             personal_topic_title: progressDataAll.personal_topic_title,
                             personal_hw_deadline: progressDataAll.personal_hw_deadline,
@@ -2368,6 +2416,8 @@
                 }
 
                 const progressData = progressDataAll[adminCurrentSubject] || {};
+                adminArchiveState.checkpoints_results = { ...(progressData.checkpoints_results || {}) };
+                adminArchiveState.isLegacyPhysics = isLegacyPhysicsDoc;
                 
                 document.getElementById('admin-pers-topic').value = progressData.personal_topic_title || '';
                 document.getElementById('admin-pers-deadline').value = progressData.personal_hw_deadline || '';
@@ -2827,27 +2877,42 @@
                     return arr;
                 };
 
-                const cpResults = {};
+                const cpUpdates = {};
+                const nextCheckpoints = { ...(adminArchiveState.checkpoints_results || {}) };
                 document.querySelectorAll('.cp-result-row').forEach(row => {
                     const id = row.querySelector('.cp-id').value;
                     const url = row.querySelector('.cp-solurl').value.trim();
                     const feedback = row.querySelector('.cp-feedback').value.trim();
-                    if (url || feedback) cpResults[id] = { student_hw_url: url, feedback: feedback };
+                    if (url || feedback) {
+                        const entry = { student_hw_url: url, feedback: feedback };
+                        cpUpdates[id] = entry;
+                        nextCheckpoints[id] = entry;
+                    } else if (nextCheckpoints[id]) {
+                        cpUpdates[id] = deleteField();
+                        delete nextCheckpoints[id];
+                    }
                 });
 
+                const subjectPayload = {
+                    personal_topic_title: document.getElementById('admin-pers-topic').value.trim(),
+                    personal_hw_deadline: document.getElementById('admin-pers-deadline').value.trim(),
+                    personal_lesson_link: document.getElementById('admin-pers-link').value.trim(),
+                    personal_skill_tree_url: document.getElementById('admin-pers-skilltree').value.trim(),
+                    personal_theory_links: getPersonalLinks(persTheoryContainer, 'pers-theory-title', 'pers-theory-url'),
+                    personal_hw_links: getPersonalLinks(persHwContainer, 'pers-hw-title', 'pers-hw-url'),
+                    personal_reference_links: getPersonalLinks(persRefContainer, 'pers-ref-title', 'pers-ref-url'),
+                    archive_topics: adminArchiveState.topics,
+                    archive_hw: adminArchiveState.hw
+                };
+
+                if (adminArchiveState.isLegacyPhysics && Object.keys(nextCheckpoints).length > 0) {
+                    subjectPayload.checkpoints_results = nextCheckpoints;
+                } else if (Object.keys(cpUpdates).length > 0) {
+                    subjectPayload.checkpoints_results = cpUpdates;
+                }
+
                 const progressPayload = {
-                    [adminCurrentSubject]: {
-                        personal_topic_title: document.getElementById('admin-pers-topic').value.trim(),
-                        personal_hw_deadline: document.getElementById('admin-pers-deadline').value.trim(),
-                        personal_lesson_link: document.getElementById('admin-pers-link').value.trim(),
-                        personal_skill_tree_url: document.getElementById('admin-pers-skilltree').value.trim(),
-                        personal_theory_links: getPersonalLinks(persTheoryContainer, 'pers-theory-title', 'pers-theory-url'),
-                        personal_hw_links: getPersonalLinks(persHwContainer, 'pers-hw-title', 'pers-hw-url'),
-                        personal_reference_links: getPersonalLinks(persRefContainer, 'pers-ref-title', 'pers-ref-url'),
-                        archive_topics: adminArchiveState.topics,
-                        checkpoints_results: cpResults,
-                        archive_hw: adminArchiveState.hw
-                    }
+                    [adminCurrentSubject]: subjectPayload
                 };
                 if (adminArchiveState.removed_pending_hw.length > 0) {
                     progressPayload.pending_hw = arrayRemove(...adminArchiveState.removed_pending_hw);
@@ -2856,6 +2921,8 @@
                 try {
                     await setDoc(doc(db, 'students_progress', selectedStudentUid), progressPayload, { merge: true });
                     adminArchiveState.removed_pending_hw = [];
+                    adminArchiveState.checkpoints_results = nextCheckpoints;
+                    adminArchiveState.isLegacyPhysics = false;
                     status.textContent = "Успешно сохранено!";
                     hasUnsavedAdminChanges = false;
                     setTimeout(() => status.textContent = "", 3000);
