@@ -6,14 +6,14 @@ import {
     signOut,
     doc,
     getDoc
-} from './firebase-config.js';
-import { state } from './state.js';
-import { setupGlobalUI, setStudentSubjectUI, applySubjectTheme } from './ui.js';
-import { setupHomeworkUpload } from './homework-upload.js';
-import { setupStudentLogic, loadStudentSubjectData } from './student.js';
-import { setupAdminFlashcards } from './admin/flashcards.js';
-import { setupAdminCourses } from './admin/courses.js';
-import { setupAdminStudents } from './admin/students.js';
+} from './firebase-config.js?v=20261215a';
+import { state } from './state.js?v=20261215a';
+import { setupGlobalUI, setStudentSubjectUI, applySubjectTheme } from './ui.js?v=20261215a';
+import { setupHomeworkUpload } from './homework-upload.js?v=20261215a';
+import { setupStudentLogic, loadStudentSubjectData } from './student.js?v=20261215a';
+import { setupAdminFlashcards } from './admin/flashcards.js?v=20261215a';
+import { setupAdminCourses } from './admin/courses.js?v=20261215a';
+import { setupAdminStudents } from './admin/students.js?v=20261215a';
 
 if (window.lucide) window.lucide.createIcons();
 

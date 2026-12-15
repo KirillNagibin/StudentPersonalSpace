@@ -1,7 +1,7 @@
-import { db, doc, getDoc, setDoc, collection, getDocs } from '../firebase-config.js';
-import { state } from '../state.js';
-import { escapeHtml, inferCourseSubject, applySubjectTheme } from '../ui.js';
-import { renderCourseFcCheckboxes, isAdminFlashcardsLoaded } from './flashcards.js';
+import { db, doc, getDoc, setDoc, collection, getDocs } from '../firebase-config.js?v=20261215a';
+import { state } from '../state.js?v=20261215a';
+import { escapeHtml, inferCourseSubject, applySubjectTheme } from '../ui.js?v=20261215a';
+import { renderCourseFcCheckboxes, isAdminFlashcardsLoaded } from './flashcards.js?v=20261215a';
 
 let coursesRosterData = [];
 let courseRosterFilter = 'all';
@@ -344,7 +344,13 @@ export async function fetchCoursesForSelects() {
         renderCourseSelectOptions(courseIdSelect, null, prevCourseId, true, '-- Выберите курс --');
         renderCoursesRoster();
     } catch (e) {
-        console.error(e);
+        console.error('Ошибка загрузки курсов:', e);
+        const grid = document.getElementById('admin-courses-grid');
+        if (grid) {
+            grid.innerHTML = `<div class="placeholder-text" style="grid-column: 1 / -1; color: var(--error);">Не удалось загрузить курсы: ${escapeHtml(e.message || 'ошибка сети')}<br><button type="button" class="btn-secondary retry-courses-btn" style="margin-top: 12px;">Повторить</button></div>`;
+            const retryBtn = grid.querySelector('.retry-courses-btn');
+            if (retryBtn) retryBtn.onclick = () => fetchCoursesForSelects();
+        }
     }
 }
 
@@ -690,6 +696,13 @@ export function setupAdminCourses() {
     document.getElementById('admin-save-course').onclick = async () => {
         await saveCurrentAdminCourse();
     };
+
+    const coursesNavBtn = document.querySelector('.admin-nav-btn[data-view="courses"]');
+    if (coursesNavBtn) {
+        coursesNavBtn.addEventListener('click', () => {
+            if (coursesRosterData.length === 0) fetchCoursesForSelects();
+        });
+    }
 
     fetchCoursesForSelects();
 }

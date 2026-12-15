@@ -1,6 +1,6 @@
-import { db, doc, getDoc, setDoc } from '../firebase-config.js';
-import { state } from '../state.js';
-import { escapeHtml, applySubjectTheme } from '../ui.js';
+import { db, doc, getDoc, setDoc } from '../firebase-config.js?v=20261215a';
+import { state } from '../state.js?v=20261215a';
+import { escapeHtml, applySubjectTheme } from '../ui.js?v=20261215a';
 
 let adminFcState = {};
 let activeFcTopic = null;

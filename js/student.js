@@ -1,6 +1,6 @@
-import { db, doc, getDoc, setDoc, onSnapshot } from './firebase-config.js';
-import { state } from './state.js';
-import { buildSkillTreeUrl, hasTestScore, setStudentSubjectUI, createSafeLinkElement, escapeHtml } from './ui.js';
+import { db, doc, getDoc, setDoc, onSnapshot } from './firebase-config.js?v=20261215a';
+import { state } from './state.js?v=20261215a';
+import { buildSkillTreeUrl, hasTestScore, setStudentSubjectUI, createSafeLinkElement, escapeHtml } from './ui.js?v=20261215a';
 
 let lastFcPayloadSignature = null;
 let cachedFcPayload = null;

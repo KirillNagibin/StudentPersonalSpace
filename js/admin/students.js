@@ -12,11 +12,11 @@ import {
     query,
     deleteField,
     arrayRemove
-} from '../firebase-config.js';
-import { state } from '../state.js';
-import { buildSkillTreeUrl, hasTestScore, escapeHtml, setAdminSubjectUI } from '../ui.js';
-import { renderCourseSelectOptions } from './courses.js';
-import { getGlobalFlashcardsData, isAdminFlashcardsLoaded, onFlashcardsLoaded } from './flashcards.js';
+} from '../firebase-config.js?v=20261215a';
+import { state } from '../state.js?v=20261215a';
+import { buildSkillTreeUrl, hasTestScore, escapeHtml, setAdminSubjectUI } from '../ui.js?v=20261215a';
+import { renderCourseSelectOptions } from './courses.js?v=20261215a';
+import { getGlobalFlashcardsData, isAdminFlashcardsLoaded, onFlashcardsLoaded } from './flashcards.js?v=20261215a';
 
 export function setupAdminStudents() {
     const studentSelector = document.getElementById('admin-student-selector');
@@ -997,6 +997,12 @@ export function setupAdminStudents() {
             renderStudentsRoster();
         } catch (error) {
             console.error("Ошибка загрузки учеников:", error);
+            const grid = document.getElementById('admin-students-grid');
+            if (grid) {
+                grid.innerHTML = `<div class="placeholder-text" style="grid-column: 1 / -1; color: var(--error);">Не удалось загрузить учеников: ${escapeHtml(error.message || 'ошибка сети')}<br><button type="button" class="btn-secondary retry-students-btn" style="margin-top: 12px;">Повторить</button></div>`;
+                const retryBtn = grid.querySelector('.retry-students-btn');
+                if (retryBtn) retryBtn.onclick = () => fetchStudentsForAdmin();
+            }
         }
     }
 

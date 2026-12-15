@@ -1,4 +1,4 @@
-import { state } from './state.js';
+import { state } from './state.js?v=20261215a';
 
 export function escapeHtml(value) {
     return String(value ?? '')
@@ -11,7 +11,7 @@ export function escapeHtml(value) {
 
 export function inferCourseSubject(courseId, explicitSubject) {
     if (explicitSubject === 'physics' || explicitSubject === 'math') return explicitSubject;
-    if (/матем|math|алгебр|геометр/i.test(courseId || '')) return 'math';
+    if (/^(?:мат|ма(?:[-_\s]|$))|матем|math|алгебр|геометр/i.test((courseId || '').trim())) return 'math';
     return 'physics';
 }
 
