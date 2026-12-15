@@ -572,11 +572,17 @@
                             
                             <div id="admin-student-editor" style="display: none; flex-direction: column; gap: 20px;">
                                 
-                                <!-- Вкладки предметов для редактора ученика -->
+                                <!-- Вкладки предметов и кнопка подключения к занятию -->
                                 <div style="display: flex; gap: 12px; padding-bottom: 14px; border-bottom: 1px solid var(--border); flex-wrap: wrap; align-items: center; justify-content: space-between;">
-                                    <div style="display: flex; gap: 12px; flex-wrap: wrap;">
+                                    <div style="display: flex; gap: 12px; flex-wrap: wrap; align-items: center;">
                                         <button class="btn-secondary admin-subject-tab active" data-subject="physics"><i data-lucide="atom" style="width:18px; margin-right: 4px;"></i> Физика <span id="admin-tab-badge-physics" class="pending-tab-badge"></span></button>
                                         <button class="btn-secondary admin-subject-tab" data-subject="math"><i data-lucide="calculator" style="width:18px; margin-right: 4px;"></i> Математика <span id="admin-tab-badge-math" class="pending-tab-badge"></span></button>
+                                        <a id="btn-admin-join-lesson" href="#" target="_blank" rel="noopener noreferrer" class="btn-primary" style="display: none; text-decoration: none; padding: 10px 18px; font-size: 0.9rem;">
+                                            <i data-lucide="video" style="width: 17px; height: 17px;"></i> Подключиться к занятию
+                                        </a>
+                                        <button type="button" id="btn-admin-add-lesson-link" class="btn-secondary" style="display: none; padding: 10px 14px; font-size: 0.85rem; color: var(--text-muted); border-style: dashed;">
+                                            <i data-lucide="video-off" style="width: 16px; height: 16px;"></i> + Ссылка на занятие
+                                        </button>
                                     </div>
                                     <div id="cockpit-course-pill" style="font-size: 0.85rem; color: var(--text-muted); display: flex; align-items: center; gap: 8px;"></div>
                                 </div>

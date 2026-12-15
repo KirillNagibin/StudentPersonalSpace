@@ -652,11 +652,28 @@ export function setupAdminStudents() {
         }
 
         const persLink = document.getElementById('admin-pers-link')?.value.trim() || '';
-        const finalLessonLink = persLink || adminSelectedCourseData?.lesson_link || '';
+        const courseLink = adminSelectedCourseData?.lesson_link?.trim() || '';
+        const finalLessonLink = persLink || courseLink;
+        const safeLessonLink = finalLessonLink && !/^(javascript|data|vbscript):/i.test(finalLessonLink) ? finalLessonLink : '';
+        const joinBtn = document.getElementById('btn-admin-join-lesson');
+        const addLinkBtn = document.getElementById('btn-admin-add-lesson-link');
+        if (joinBtn && addLinkBtn) {
+            if (safeLessonLink) {
+                joinBtn.href = safeLessonLink;
+                joinBtn.title = `${persLink ? 'Персональная ссылка ученика' : 'Ссылка из курса'}: ${safeLessonLink}`;
+                joinBtn.style.display = 'inline-flex';
+                addLinkBtn.style.display = 'none';
+            } else {
+                joinBtn.href = '#';
+                joinBtn.style.display = 'none';
+                addLinkBtn.style.display = 'inline-flex';
+            }
+        }
         const linkSlot = document.getElementById('cockpit-lesson-link-slot');
         if (linkSlot) {
-            if (finalLessonLink) {
-                linkSlot.innerHTML = `<a href="${escapeHtml(finalLessonLink)}" target="_blank" rel="noopener noreferrer" class="pdf-link" style="font-size: 0.88rem;"><i data-lucide="external-link" style="width: 15px; height: 15px;"></i> Открыть ссылку на урок</a>`;
+            if (safeLessonLink) {
+                const sourceLabel = persLink ? 'индивидуальная' : 'из курса';
+                linkSlot.innerHTML = `<span style="font-size: 0.84rem; color: var(--text-muted);">Ссылка на урок подключена (${sourceLabel})</span>`;
             } else {
                 linkSlot.innerHTML = `<span style="font-size: 0.84rem; color: var(--text-muted);">Ссылка на урок не добавлена</span>`;
             }
@@ -1353,6 +1370,12 @@ export function setupAdminStudents() {
         document.getElementById('btn-quick-archive-topic').click();
         openStudentPanel('topics');
         document.getElementById('arch-t-notes-input').focus();
+    };
+
+    document.getElementById('btn-admin-add-lesson-link').onclick = (e) => {
+        e.preventDefault();
+        openStudentPanel('lesson');
+        document.getElementById('admin-pers-link').focus();
     };
 
     if (panelOverlay) {
