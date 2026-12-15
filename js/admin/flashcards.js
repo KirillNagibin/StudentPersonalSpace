@@ -6,9 +6,26 @@ let adminFcState = {};
 let activeFcTopic = null;
 let isFcLoaded = false;
 let lastCourseFcSelection = null;
+const fcLoadedListeners = [];
 
 export function isAdminFlashcardsLoaded() {
     return isFcLoaded;
+}
+
+export function getGlobalFlashcardsData() {
+    return adminFcState;
+}
+
+export function onFlashcardsLoaded(cb) {
+    if (typeof cb !== 'function') return;
+    fcLoadedListeners.push(cb);
+    if (isFcLoaded) cb(adminFcState);
+}
+
+function notifyFcListeners() {
+    fcLoadedListeners.forEach(cb => {
+        try { cb(adminFcState); } catch (e) { console.error(e); }
+    });
 }
 
 export function renderCourseFcCheckboxes(selectedStr = '*') {
@@ -79,6 +96,7 @@ export function setupAdminFlashcards() {
         if (lastCourseFcSelection !== null) {
             renderCourseFcCheckboxes(lastCourseFcSelection);
         }
+        notifyFcListeners();
     }
 
     function renderFcTopics() {
@@ -304,6 +322,7 @@ export function setupAdminFlashcards() {
             if (lastCourseFcSelection !== null) {
                 renderCourseFcCheckboxes(lastCourseFcSelection);
             }
+            notifyFcListeners();
             setTimeout(() => { document.getElementById('admin-fc-status').textContent = ""; }, 3000);
         } catch (e) {
             document.getElementById('admin-fc-status').textContent = "Ошибка: " + e.message;

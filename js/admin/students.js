@@ -16,6 +16,7 @@ import {
 import { state } from '../state.js';
 import { buildSkillTreeUrl, hasTestScore, escapeHtml, setAdminSubjectUI } from '../ui.js';
 import { renderCourseSelectOptions } from './courses.js';
+import { getGlobalFlashcardsData, isAdminFlashcardsLoaded, onFlashcardsLoaded } from './flashcards.js';
 
 export function setupAdminStudents() {
     const studentSelector = document.getElementById('admin-student-selector');
@@ -23,12 +24,510 @@ export function setupAdminStudents() {
     const persHwContainer = document.getElementById('admin-personal-hw-container');
     const persRefContainer = document.getElementById('admin-personal-ref-container');
 
-    let adminArchiveState = { topics: [], hw: [], pending_hw: [], removed_pending_hw: [], checkpoints_results: {}, isLegacyPhysics: false };
+    let adminArchiveState = { topics: [], hw: [], pending_hw: [], removed_pending_hw: [], checkpoints_results: {}, dirtyCheckpoints: new Set(), isLegacyPhysics: false };
     let adminArchiveEditState = { topic: -1, hw: -1, pendingHw: null };
     let adminSelectedCourseData = null;
     let adminLatestTestsResults = {};
+    let adminPersonalOverrides = {
+        usePersonalTests: false,
+        hadPersonalTests: false,
+        tests: [],
+        usePersonalCheckpoints: false,
+        hadPersonalCheckpoints: false,
+        checkpoints: [],
+        usePersonalFc: false,
+        hadPersonalFc: false,
+        allowedFc: '*',
+        fcFilter: 'subject'
+    };
     let pendingSkillTreeUrl = '';
     let activeModalPanel = null;
+
+    function getEffectiveTestsList() {
+        return adminPersonalOverrides.usePersonalTests
+            ? adminPersonalOverrides.tests
+            : (adminSelectedCourseData?.tests_list || []);
+    }
+
+    function getEffectiveCheckpointsList() {
+        return adminPersonalOverrides.usePersonalCheckpoints
+            ? adminPersonalOverrides.checkpoints
+            : (adminSelectedCourseData?.checkpoints_list || []);
+    }
+
+    function getEffectiveAllowedFc() {
+        if (adminPersonalOverrides.usePersonalFc) {
+            return adminPersonalOverrides.allowedFc;
+        }
+        return adminSelectedCourseData ? (adminSelectedCourseData.allowed_flashcards ?? '*') : '';
+    }
+
+    function syncActiveCheckpointInputsToState() {
+        document.querySelectorAll('.cp-result-row').forEach(row => {
+            const id = row.querySelector('.cp-id').value;
+            const url = row.querySelector('.cp-solurl').value.trim();
+            const feedback = row.querySelector('.cp-feedback').value.trim();
+            const prev = adminArchiveState.checkpoints_results[id];
+            const prevUrl = prev?.student_hw_url || '';
+            const prevFb = prev?.feedback || '';
+            if (url !== prevUrl || feedback !== prevFb) {
+                adminArchiveState.dirtyCheckpoints.add(id);
+                if (url || feedback) {
+                    adminArchiveState.checkpoints_results[id] = { student_hw_url: url, feedback };
+                } else {
+                    delete adminArchiveState.checkpoints_results[id];
+                }
+            }
+        });
+    }
+
+    function syncPersonalTestsFromDom() {
+        if (!adminPersonalOverrides.usePersonalTests) return;
+        const container = document.getElementById('admin-student-tests-container');
+        if (!container) return;
+        const rows = container.querySelectorAll('.student-pers-test-row');
+        if (rows.length === 0) return;
+        const list = [];
+        rows.forEach(row => {
+            list.push({
+                id: row.querySelector('.st-test-id').value,
+                title: row.querySelector('.st-test-title').value.trim(),
+                limit: row.querySelector('.st-test-limit').value.trim(),
+                questions: row.querySelector('.st-test-questions').value.trim(),
+                url: row.querySelector('.st-test-url').value.trim(),
+                status: row.querySelector('.st-test-status').value
+            });
+        });
+        adminPersonalOverrides.tests = list;
+    }
+
+    function syncPersonalCheckpointsFromDom() {
+        if (!adminPersonalOverrides.usePersonalCheckpoints) return;
+        const container = document.getElementById('admin-student-pers-cp-container');
+        if (!container) return;
+        const rows = container.querySelectorAll('.student-pers-cp-row');
+        const list = [];
+        rows.forEach(row => {
+            list.push({
+                id: row.querySelector('.st-cp-id').value,
+                title: row.querySelector('.st-cp-title').value.trim(),
+                hw_url: row.querySelector('.st-cp-url').value.trim(),
+                status: row.querySelector('.st-cp-status').value
+            });
+        });
+        adminPersonalOverrides.checkpoints = list;
+    }
+
+    function bindTestResetButton(btn) {
+        btn.onclick = async (e) => {
+            e.preventDefault();
+            if (btn.dataset.confirm === 'true') {
+                btn.innerText = '...';
+                try {
+                    await setDoc(doc(db, 'students_progress', state.selectedStudentUid), {
+                        [state.adminCurrentSubject]: {
+                            tests_results: { [btn.dataset.testid]: deleteField() }
+                        }
+                    }, { merge: true });
+                    delete adminLatestTestsResults[btn.dataset.testid];
+                    updateCockpitSummaries();
+                    btn.parentElement.innerHTML = '<span style="color: var(--text-muted); font-size: 0.9rem;">Сброшено.</span>';
+                } catch (err) { console.error(err); }
+            } else {
+                btn.dataset.confirm = 'true';
+                btn.innerText = 'Точно?';
+                btn.style.backgroundColor = 'var(--error)';
+                btn.style.color = '#fff';
+                setTimeout(() => {
+                    if (btn && btn.isConnected) {
+                        btn.dataset.confirm = 'false';
+                        btn.innerText = 'Сбросить';
+                        btn.style.background = 'transparent';
+                        btn.style.color = 'var(--error)';
+                    }
+                }, 3000);
+            }
+        };
+    }
+
+    function renderStudentTestsPanel() {
+        const container = document.getElementById('admin-student-tests-container');
+        const banner = document.getElementById('student-tests-mode-banner');
+        const inheritBtn = document.getElementById('btn-student-inherit-tests');
+        if (!container) return;
+
+        const isPers = adminPersonalOverrides.usePersonalTests;
+        if (inheritBtn) inheritBtn.style.display = isPers ? 'inline-flex' : 'none';
+        if (banner) {
+            banner.classList.toggle('is-personal', isPers);
+            banner.style.display = isPers ? 'none' : 'flex';
+        }
+
+        container.innerHTML = '';
+        const list = getEffectiveTestsList();
+
+        if (isPers) {
+            if (list.length === 0) {
+                container.innerHTML = '<span style="color: var(--text-muted);">Индивидуальный список тестов пуст. Нажмите «+ Добавить тест».</span>';
+                return;
+            }
+            list.forEach((test, idx) => {
+                const score = adminLatestTestsResults[test.id];
+                const hasScore = hasTestScore(score);
+                const displayScore = hasScore ? score : 'Нет результата';
+                const row = document.createElement('div');
+                row.className = 'student-pers-test-row card';
+                row.style.cssText = 'margin-bottom: 0; padding: 16px; background: var(--bg-main);';
+                const resetBtnHtml = hasScore
+                    ? `<button type="button" class="btn-secondary admin-reset-test-btn" data-testid="${escapeHtml(test.id)}" style="padding: 4px 10px; font-size: 0.8rem; border-color: var(--error); color: var(--error); margin-left: 10px;">Сбросить</button>`
+                    : '';
+                row.innerHTML = `
+                    <input type="hidden" class="st-test-id">
+                    <div class="form-row" style="margin-bottom: 10px;">
+                        <div class="form-group" style="margin-bottom: 0; flex: 2;"><input type="text" class="form-input st-test-title" placeholder="Название теста"></div>
+                        <div class="form-group" style="margin-bottom: 0; flex: 1;"><input type="text" class="form-input st-test-limit" placeholder="Лимит (40 мин)"></div>
+                        <div class="form-group" style="margin-bottom: 0; flex: 1;"><input type="text" class="form-input st-test-questions" placeholder="Вопросы (10 шт)"></div>
+                    </div>
+                    <div class="form-row" style="align-items: center;">
+                        <div class="form-group" style="margin-bottom: 0; flex: 2;"><input type="text" class="form-input st-test-url" placeholder="URL теста"></div>
+                        <div class="form-group" style="margin-bottom: 0; flex: 1;">
+                            <select class="form-select st-test-status">
+                                <option value="future">В перспективе</option>
+                                <option value="active">Активно</option>
+                                <option value="past">Завершено</option>
+                            </select>
+                        </div>
+                        <div style="display: flex; align-items: center; gap: 6px;">
+                            <span style="font-size: 0.88rem; font-weight: 600; color: ${hasScore ? 'var(--accent)' : 'var(--text-muted)'}; white-space: nowrap;">Балл: ${escapeHtml(displayScore)}</span>
+                            ${resetBtnHtml}
+                        </div>
+                        <button type="button" class="btn-secondary st-del-test-btn" style="padding: 10px 12px; color: var(--error); border-color: var(--border);" title="Удалить тест">✕</button>
+                    </div>
+                `;
+                row.querySelector('.st-test-id').value = test.id;
+                row.querySelector('.st-test-title').value = test.title || '';
+                row.querySelector('.st-test-limit').value = test.limit || test.details || '';
+                row.querySelector('.st-test-questions').value = test.questions || '';
+                row.querySelector('.st-test-url').value = test.url || '';
+                row.querySelector('.st-test-status').value = test.status || 'active';
+
+                row.querySelector('.st-del-test-btn').onclick = (e) => {
+                    e.preventDefault();
+                    syncPersonalTestsFromDom();
+                    adminPersonalOverrides.tests.splice(idx, 1);
+                    state.hasUnsavedAdminChanges = true;
+                    renderStudentTestsPanel();
+                    updateCockpitSummaries();
+                };
+                row.querySelectorAll('input, select').forEach(el => {
+                    el.addEventListener('change', () => {
+                        syncPersonalTestsFromDom();
+                        state.hasUnsavedAdminChanges = true;
+                        updateCockpitSummaries();
+                    });
+                });
+                const resetBtn = row.querySelector('.admin-reset-test-btn');
+                if (resetBtn) bindTestResetButton(resetBtn);
+
+                container.appendChild(row);
+            });
+        } else {
+            if (list.length === 0) {
+                container.innerHTML = '<span style="color: var(--text-muted);">В курсе ученика нет тестов.</span>';
+                return;
+            }
+            list.forEach(test => {
+                const score = adminLatestTestsResults[test.id];
+                const hasScore = hasTestScore(score);
+                const displayScore = hasScore ? score : 'Нет результата';
+
+                const row = document.createElement('div');
+                row.className = 'form-row';
+                row.style.cssText = 'align-items: center; padding: 12px 0; border-bottom: 1px solid var(--border);';
+
+                const resetBtnHtml = hasScore
+                    ? `<button type="button" class="btn-secondary admin-reset-test-btn" data-testid="${escapeHtml(test.id)}" style="padding: 4px 10px; font-size: 0.8rem; border-color: var(--error); color: var(--error); margin-left: 12px; transition: all 0.2s;">Сбросить</button>`
+                    : '';
+
+                row.innerHTML = `
+                    <div style="flex: 2;">
+                        <div style="color: var(--text-main); font-weight: 500; font-size: 1rem;">${escapeHtml(test.title)}</div>
+                    </div>
+                    <div style="flex: 1; text-align: right; display: flex; justify-content: flex-end; align-items: center;">
+                        <span style="font-weight: 600; font-size: 1.1rem; color: ${hasScore ? 'var(--accent)' : 'var(--text-muted)'};">
+                            Результат: ${escapeHtml(displayScore)}
+                        </span>
+                        ${resetBtnHtml}
+                    </div>
+                `;
+                container.appendChild(row);
+            });
+            if (container.lastElementChild) container.lastElementChild.style.borderBottom = 'none';
+            container.querySelectorAll('.admin-reset-test-btn').forEach(bindTestResetButton);
+        }
+    }
+
+    function renderStudentCheckpointsPanel() {
+        const banner = document.getElementById('student-cp-mode-banner');
+        const inheritBtn = document.getElementById('btn-student-inherit-cp');
+        const editorCard = document.getElementById('student-pers-cp-editor-card');
+        const persContainer = document.getElementById('admin-student-pers-cp-container');
+        const activeContainer = document.getElementById('admin-student-checkpoints-list');
+        const detailsArchCp = document.getElementById('details-arch-checkpoints');
+        const summaryArchCp = document.getElementById('summary-arch-checkpoints');
+        const archCpList = document.getElementById('admin-arch-checkpoints-list');
+
+        const isPers = adminPersonalOverrides.usePersonalCheckpoints;
+        if (inheritBtn) inheritBtn.style.display = isPers ? 'inline-flex' : 'none';
+        if (banner) banner.style.display = isPers ? 'none' : 'flex';
+        if (editorCard) editorCard.style.display = isPers ? 'block' : 'none';
+
+        if (isPers && persContainer) {
+            persContainer.innerHTML = '';
+            if (adminPersonalOverrides.checkpoints.length === 0) {
+                persContainer.innerHTML = '<span style="color: var(--text-muted);">Список срезов пуст. Нажмите «+ Добавить срез».</span>';
+            } else {
+                adminPersonalOverrides.checkpoints.forEach((cp, idx) => {
+                    const row = document.createElement('div');
+                    row.className = 'student-pers-cp-row form-row';
+                    row.style.cssText = 'align-items: center; padding: 12px; background: var(--bg-main); border: 1px solid var(--border); border-radius: 8px;';
+                    row.innerHTML = `
+                        <input type="hidden" class="st-cp-id">
+                        <div class="form-group" style="margin-bottom: 0; flex: 2;"><input type="text" class="form-input st-cp-title" placeholder="Название среза"></div>
+                        <div class="form-group" style="margin-bottom: 0; flex: 2;"><input type="text" class="form-input st-cp-url" placeholder="URL задания (опц.)"></div>
+                        <div class="form-group" style="margin-bottom: 0; flex: 1;">
+                            <select class="form-select st-cp-status">
+                                <option value="gray">В перспективе</option>
+                                <option value="yellow">Активно</option>
+                                <option value="green">Завершено</option>
+                            </select>
+                        </div>
+                        <button type="button" class="btn-secondary st-del-cp-btn" style="padding: 10px 12px; color: var(--error); border-color: var(--border);" title="Удалить срез">✕</button>
+                    `;
+                    row.querySelector('.st-cp-id').value = cp.id;
+                    row.querySelector('.st-cp-title').value = cp.title || '';
+                    row.querySelector('.st-cp-url').value = cp.hw_url || '';
+                    row.querySelector('.st-cp-status').value = cp.status || 'gray';
+
+                    row.querySelector('.st-del-cp-btn').onclick = (e) => {
+                        e.preventDefault();
+                        syncActiveCheckpointInputsToState();
+                        syncPersonalCheckpointsFromDom();
+                        adminPersonalOverrides.checkpoints.splice(idx, 1);
+                        state.hasUnsavedAdminChanges = true;
+                        renderStudentCheckpointsPanel();
+                        updateCockpitSummaries();
+                    };
+                    row.querySelector('.st-cp-status').addEventListener('change', () => {
+                        syncActiveCheckpointInputsToState();
+                        syncPersonalCheckpointsFromDom();
+                        state.hasUnsavedAdminChanges = true;
+                        renderStudentCheckpointsPanel();
+                        updateCockpitSummaries();
+                    });
+                    row.querySelectorAll('.st-cp-title, .st-cp-url').forEach(inp => {
+                        inp.addEventListener('change', () => {
+                            syncActiveCheckpointInputsToState();
+                            syncPersonalCheckpointsFromDom();
+                            state.hasUnsavedAdminChanges = true;
+                            renderStudentCheckpointsPanel();
+                            updateCockpitSummaries();
+                        });
+                    });
+                    persContainer.appendChild(row);
+                });
+            }
+        }
+
+        const effectiveCps = getEffectiveCheckpointsList();
+        activeContainer.innerHTML = '';
+        if (effectiveCps.length > 0) {
+            let hasActive = false;
+            effectiveCps.forEach(cp => {
+                if (cp.status !== 'yellow') return;
+                hasActive = true;
+                const res = adminArchiveState.checkpoints_results?.[cp.id] || { student_hw_url: '', feedback: '' };
+                const row = document.createElement('div');
+                row.className = 'form-row cp-result-row';
+                row.style.cssText = 'margin-bottom: 16px; border-bottom: 1px solid var(--border); padding-bottom: 16px;';
+                row.innerHTML = `
+                    <input type="hidden" class="cp-id">
+                    <div style="flex: 2; display: flex; flex-direction: column; gap: 8px;">
+                        <div class="cp-row-title" style="color: var(--text-main); font-weight: 500; font-size: 1rem;"></div>
+                        <textarea class="form-input cp-solurl" placeholder="URL решения (через Enter)" rows="2" style="resize: vertical;"></textarea>
+                    </div>
+                    <div style="flex: 3; display: flex; flex-direction: column;">
+                        <textarea class="form-input cp-feedback" placeholder="Обратная связь" rows="3" style="resize: vertical;"></textarea>
+                    </div>
+                `;
+                row.querySelector('.cp-id').value = cp.id;
+                const titleEl = row.querySelector('.cp-row-title');
+                titleEl.textContent = cp.title || '(Без названия)';
+                titleEl.insertAdjacentHTML('beforeend', ` <span class="tag yellow" style="font-size: 0.7rem; margin-left: 8px;">Активно</span>`);
+                row.querySelector('.cp-solurl').value = res.student_hw_url || '';
+                row.querySelector('.cp-feedback').value = res.feedback || '';
+                activeContainer.appendChild(row);
+            });
+            if (!hasActive) {
+                activeContainer.innerHTML = '<span style="color: var(--text-muted);">Нет активных контрольных точек для проверки.</span>';
+            }
+        } else {
+            activeContainer.innerHTML = '<span style="color: var(--text-muted);">Нет контрольных точек.</span>';
+        }
+
+        const completedCps = effectiveCps.filter(cp => cp.status === 'green').slice().reverse();
+        archCpList.innerHTML = '';
+        if (completedCps.length > 0) {
+            detailsArchCp.style.display = 'block';
+            if (summaryArchCp) summaryArchCp.textContent = `Завершённые контрольные точки (${completedCps.length})`;
+            const cpTable = document.createElement('table');
+            cpTable.className = 'admin-archive-table';
+            const cpRowsHtml = completedCps.map(cp => {
+                const res = adminArchiveState.checkpoints_results?.[cp.id] || {};
+                const hwHtml = formatLinksHtml(cp.hw_url, 'Задание');
+                const solHtml = formatLinksHtml(res.student_hw_url, 'Решение', true);
+                const fbHtml = res.feedback && res.feedback.trim()
+                    ? escapeHtml(res.feedback)
+                    : '<span style="color: var(--text-muted);">—</span>';
+                return `
+                    <tr>
+                        <td style="font-weight: 500; color: var(--text-main);">${escapeHtml(cp.title || '—')}</td>
+                        <td>${hwHtml}</td>
+                        <td><span class="tag green">Завершено</span></td>
+                        <td>${solHtml}</td>
+                        <td style="white-space: pre-wrap; color: var(--text-muted);">${fbHtml}</td>
+                    </tr>
+                `;
+            }).join('');
+            cpTable.innerHTML = `
+                <thead>
+                    <tr>
+                        <th style="width: 24%;">Название среза</th>
+                        <th style="width: 14%;">Задание</th>
+                        <th style="width: 14%;">Статус</th>
+                        <th style="width: 16%;">Решение</th>
+                        <th>Обратная связь</th>
+                    </tr>
+                </thead>
+                <tbody>${cpRowsHtml}</tbody>
+            `;
+            archCpList.appendChild(cpTable);
+        } else {
+            detailsArchCp.style.display = 'none';
+        }
+    }
+
+    function renderStudentFlashcardsPanel() {
+        const container = document.getElementById('admin-student-fc-checkboxes');
+        const banner = document.getElementById('student-fc-mode-banner');
+        const inheritBtn = document.getElementById('btn-student-inherit-fc');
+        const summaryLabel = document.getElementById('student-fc-summary-label');
+        if (!container) return;
+
+        const isPers = adminPersonalOverrides.usePersonalFc;
+        if (inheritBtn) inheritBtn.style.display = isPers ? 'inline-flex' : 'none';
+        if (banner) banner.style.display = isPers ? 'none' : 'flex';
+
+        if (!isAdminFlashcardsLoaded()) {
+            container.innerHTML = '<span style="color: var(--text-muted); font-size: 0.9rem;">Загрузка глобальной базы карточек...</span>';
+            return;
+        }
+
+        const fcData = getGlobalFlashcardsData() || {};
+        const allKeys = Object.keys(fcData);
+        if (allKeys.length === 0) {
+            container.innerHTML = '<span style="color: var(--text-muted); font-size: 0.9rem;">Глобальная база пуста. Сначала создайте темы в разделе «База карточек».</span>';
+            return;
+        }
+
+        const effectiveStr = getEffectiveAllowedFc().trim();
+        const isAll = effectiveStr === '*';
+        const selectedSet = new Set(
+            isAll
+                ? allKeys.map(k => k.toLowerCase())
+                : effectiveStr.split(',').map(s => s.trim().toLowerCase()).filter(Boolean)
+        );
+
+        const filterMode = adminPersonalOverrides.fcFilter || 'subject';
+        const visibleKeys = allKeys.filter(key => {
+            if (filterMode === 'all') return true;
+            const subj = fcData[key]?.subject === 'math' ? 'math' : 'physics';
+            return subj === state.adminCurrentSubject;
+        });
+
+        const totalAllowedCount = isAll ? allKeys.length : allKeys.filter(k => selectedSet.has(k.toLowerCase())).length;
+        if (summaryLabel) {
+            summaryLabel.textContent = isAll
+                ? `Открыты все темы (${allKeys.length})`
+                : `Открыто тем: ${totalAllowedCount} из ${allKeys.length}`;
+        }
+
+        const disabledAttr = isPers ? '' : 'disabled';
+        const readOnlyStyle = isPers ? '' : 'opacity: 0.65; pointer-events: none;';
+
+        let html = `
+            <label class="option-label" style="margin-bottom: 6px; background: rgba(255,255,255,0.05); padding: 10px 12px; border-radius: 6px; display: flex; align-items: center; ${readOnlyStyle}">
+                <input type="checkbox" id="student-fc-check-all" ${isAll ? 'checked' : ''} ${disabledAttr}>
+                <span style="font-weight: 600; margin-left: 10px;">Доступ ко всем темам (*)</span>
+            </label>
+        `;
+
+        if (visibleKeys.length === 0) {
+            html += '<div style="color: var(--text-muted); font-size: 0.9rem; padding: 8px;">Нет тем по текущему предмету. Переключите фильтр на «Все темы».</div>';
+        } else {
+            visibleKeys.forEach(key => {
+                const topic = fcData[key];
+                const subj = topic?.subject === 'math' ? 'math' : 'physics';
+                const subjTag = subj === 'math'
+                    ? '<span class="tag green" style="padding: 2px 6px; font-size: 0.7rem; margin-left: 8px;">М</span>'
+                    : '<span class="tag blue" style="padding: 2px 6px; font-size: 0.7rem; margin-left: 8px;">Ф</span>';
+                const isChecked = isAll || selectedSet.has(key.toLowerCase());
+                const itemStyle = (isAll || !isPers) ? 'opacity: 0.55; pointer-events: none;' : '';
+                html += `
+                    <label class="option-label student-fc-topic-label" style="padding: 6px 8px; border-radius: 6px; display: flex; align-items: center; ${itemStyle}">
+                        <input type="checkbox" class="student-fc-topic-cb" value="${escapeHtml(key)}" ${isChecked ? 'checked' : ''} ${disabledAttr} style="margin-right: 12px;">
+                        <span>${escapeHtml(topic?.title || key)}</span>${subjTag}
+                        <code style="margin-left: 8px; font-size: 0.78rem; color: var(--text-muted);">(${escapeHtml(key)})</code>
+                    </label>
+                `;
+            });
+        }
+
+        container.innerHTML = html;
+
+        if (isPers) {
+            const checkAllEl = document.getElementById('student-fc-check-all');
+            if (checkAllEl) {
+                checkAllEl.addEventListener('change', (e) => {
+                    adminPersonalOverrides.allowedFc = e.target.checked ? '*' : '';
+                    state.hasUnsavedAdminChanges = true;
+                    renderStudentFlashcardsPanel();
+                    updateCockpitSummaries();
+                });
+            }
+            container.querySelectorAll('.student-fc-topic-cb').forEach(cb => {
+                cb.addEventListener('change', (e) => {
+                    const keyLower = e.target.value.toLowerCase();
+                    const nextKeys = new Set(
+                        adminPersonalOverrides.allowedFc.trim() === '*'
+                            ? allKeys
+                            : adminPersonalOverrides.allowedFc.split(',').map(s => s.trim()).filter(Boolean)
+                    );
+                    if (e.target.checked) {
+                        nextKeys.add(e.target.value);
+                    } else {
+                        for (const existing of Array.from(nextKeys)) {
+                            if (existing.toLowerCase() === keyLower) nextKeys.delete(existing);
+                        }
+                    }
+                    adminPersonalOverrides.allowedFc = Array.from(nextKeys).join(', ');
+                    state.hasUnsavedAdminChanges = true;
+                    renderStudentFlashcardsPanel();
+                    updateCockpitSummaries();
+                });
+            });
+        }
+    }
 
     const panelOverlay = document.getElementById('student-panel-overlay');
 
@@ -95,6 +594,9 @@ export function setupAdminStudents() {
 
     function closeStudentPanel() {
         if (!panelOverlay) return;
+        syncActiveCheckpointInputsToState();
+        syncPersonalTestsFromDom();
+        syncPersonalCheckpointsFromDom();
         panelOverlay.classList.remove('open');
         activeModalPanel = null;
         updateCockpitSummaries();
@@ -175,31 +677,62 @@ export function setupAdminStudents() {
         document.getElementById('tile-badge-hw').textContent = String(hws.length);
         document.getElementById('tile-meta-hw').textContent = lastHw ? `Последнее: ${lastHw.hw_title || 'Без названия'}` : 'Архив ДЗ пуст';
         document.getElementById('tile-sub-hw').textContent = lastHw
-            ? (lastHw.feedback ? `Оценка: ${lastHw.feedback}` : 'Без комментария')
+            ? `Всего записей в архиве: ${hws.length}`
             : 'Задания, решения ученика и обратная связь';
 
         // 4. Контрольные точки
-        const cps = adminSelectedCourseData?.checkpoints_list || [];
+        const cps = getEffectiveCheckpointsList();
         const activeCps = cps.filter(c => c.status === 'yellow');
         const doneCps = cps.filter(c => c.status === 'green');
-        document.getElementById('tile-badge-checkpoints').textContent = activeCps.length > 0 ? `${activeCps.length} акт.` : String(doneCps.length);
+        document.getElementById('tile-badge-checkpoints').textContent = adminPersonalOverrides.usePersonalCheckpoints
+            ? `Индив. (${cps.length})`
+            : (activeCps.length > 0 ? `${activeCps.length} акт.` : String(doneCps.length));
         document.getElementById('tile-meta-checkpoints').textContent = cps.length > 0
             ? `Активных: ${activeCps.length} • Завершено: ${doneCps.length}`
-            : 'В курсе нет контрольных точек';
+            : 'Нет контрольных точек';
         document.getElementById('tile-sub-checkpoints').textContent = activeCps.length > 0
             ? `На проверке: ${activeCps[0].title || 'Срез'}`
-            : 'Активные проверки и завершённые срезы';
+            : (adminPersonalOverrides.usePersonalCheckpoints ? 'Индивидуальный список срезов' : 'Наследуются из курса');
 
         // 5. Тесты
-        const tests = adminSelectedCourseData?.tests_list || [];
+        const tests = getEffectiveTestsList();
         const completedTests = tests.filter(t => hasTestScore(adminLatestTestsResults[t.id])).length;
         document.getElementById('tile-badge-tests').textContent = tests.length > 0 ? `${completedTests}/${tests.length}` : '0';
         document.getElementById('tile-meta-tests').textContent = tests.length > 0
             ? `Пройдено ${completedTests} из ${tests.length}`
-            : 'В курсе нет тестов';
-        document.getElementById('tile-sub-tests').textContent = 'Просмотр баллов и сброс попыток';
+            : 'Нет тестов';
+        document.getElementById('tile-sub-tests').textContent = adminPersonalOverrides.usePersonalTests
+            ? 'Индивидуальный список тестов'
+            : 'Наследуются из курса';
 
-        // 6. Древо навыков
+        // 6. Флэш-карточки
+        const fcBadge = document.getElementById('tile-badge-flashcards');
+        const fcMeta = document.getElementById('tile-meta-flashcards');
+        const fcSub = document.getElementById('tile-sub-flashcards');
+        if (fcBadge && fcMeta && fcSub) {
+            fcBadge.textContent = adminPersonalOverrides.usePersonalFc ? 'Индивид.' : 'Из курса';
+            if (!isAdminFlashcardsLoaded()) {
+                fcMeta.textContent = 'Загрузка базы карточек...';
+            } else {
+                const fcData = getGlobalFlashcardsData() || {};
+                const allKeys = Object.keys(fcData);
+                const effFc = getEffectiveAllowedFc().trim();
+                if (effFc === '*') {
+                    fcMeta.textContent = `Открыты все темы (${allKeys.length})`;
+                } else if (!effFc) {
+                    fcMeta.textContent = 'Карточки отключены (0 тем)';
+                } else {
+                    const selSet = new Set(effFc.split(',').map(s => s.trim().toLowerCase()).filter(Boolean));
+                    const count = allKeys.filter(k => selSet.has(k.toLowerCase())).length;
+                    fcMeta.textContent = `Открыто тем: ${count} из ${allKeys.length}`;
+                }
+            }
+            fcSub.textContent = adminPersonalOverrides.usePersonalFc
+                ? 'Персональный доступ настроен'
+                : 'Наследуются из базового курса';
+        }
+
+        // 7. Древо навыков
         const persTree = document.getElementById('admin-pers-skilltree')?.value.trim() || '';
         const courseTree = adminSelectedCourseData?.skill_tree_url || '';
         const finalTree = persTree || courseTree;
@@ -207,12 +740,16 @@ export function setupAdminStudents() {
         document.getElementById('tile-meta-skilltree').textContent = finalTree ? 'Назначено — открыть во весь экран' : 'Древо навыков не назначено';
         document.getElementById('tile-sub-skilltree').textContent = finalTree || 'Укажите URL в «Текущем занятии» или в курсе';
 
-        // 7. Настройки и курс
+        // 8. Настройки и курс
         document.getElementById('tile-badge-settings').textContent = isInd ? 'Индивид.' : 'Курс';
         document.getElementById('tile-meta-settings').textContent = courseId ? `Курс: ${courseId}` : 'Курс не назначен';
-        const datesInfo = (adminSelectedCourseData?.start_date && adminSelectedCourseData?.end_date)
-            ? `Срок курса: ${adminSelectedCourseData.start_date} — ${adminSelectedCourseData.end_date}`
-            : 'Смена курса и флаг индивидуального обучения';
+        const persStart = document.getElementById('admin-pers-start-date')?.value || '';
+        const persEnd = document.getElementById('admin-pers-end-date')?.value || '';
+        const effStart = persStart || adminSelectedCourseData?.start_date || '';
+        const effEnd = persEnd || adminSelectedCourseData?.end_date || '';
+        const datesInfo = (effStart && effEnd)
+            ? `Прогресс: ${effStart} — ${effEnd}${(persStart || persEnd) ? ' (индив.)' : ''}`
+            : 'Смена курса, индивидуальные даты прогресс-бара и режим обучения';
         document.getElementById('tile-sub-settings').textContent = datesInfo;
 
         if (window.lucide && linkSlot) window.lucide.createIcons({ root: linkSlot });
@@ -697,12 +1234,35 @@ export function setupAdminStudents() {
 
         const progressData = progressDataAll[state.adminCurrentSubject] || {};
         adminArchiveState.checkpoints_results = { ...(progressData.checkpoints_results || {}) };
+        adminArchiveState.dirtyCheckpoints = new Set();
         adminArchiveState.isLegacyPhysics = isLegacyPhysicsDoc;
 
         document.getElementById('admin-pers-topic').value = progressData.personal_topic_title || '';
         document.getElementById('admin-pers-deadline').value = progressData.personal_hw_deadline || '';
         document.getElementById('admin-pers-link').value = progressData.personal_lesson_link || '';
         document.getElementById('admin-pers-skilltree').value = progressData.personal_skill_tree_url || '';
+        document.getElementById('admin-pers-start-date').value = progressData.personal_start_date || '';
+        document.getElementById('admin-pers-end-date').value = progressData.personal_end_date || '';
+
+        // Инициализация персональных переопределений (тесты, срезы, карточки)
+        const hasPersTests = Array.isArray(progressData.personal_tests_list);
+        const hasPersCps = Array.isArray(progressData.personal_checkpoints_list);
+        const hasPersFc = typeof progressData.personal_allowed_flashcards === 'string';
+        adminPersonalOverrides = {
+            usePersonalTests: hasPersTests,
+            hadPersonalTests: hasPersTests,
+            tests: hasPersTests ? progressData.personal_tests_list.map(t => ({ ...t })) : [],
+            usePersonalCheckpoints: hasPersCps,
+            hadPersonalCheckpoints: hasPersCps,
+            checkpoints: hasPersCps ? progressData.personal_checkpoints_list.map(c => ({ ...c })) : [],
+            usePersonalFc: hasPersFc,
+            hadPersonalFc: hasPersFc,
+            allowedFc: hasPersFc ? progressData.personal_allowed_flashcards : (courseData ? (courseData.allowed_flashcards ?? '*') : '*'),
+            fcFilter: 'subject'
+        };
+        document.querySelectorAll('.student-fc-filter-btn').forEach(b => {
+            b.classList.toggle('active', b.dataset.filter === 'subject');
+        });
 
         const treeUrl = progressData.personal_skill_tree_url || courseData?.skill_tree_url || '';
         const iframe = document.getElementById('admin-skilltree-frame');
@@ -753,77 +1313,9 @@ export function setupAdminStudents() {
             copyBtn.style.display = 'none';
         }
 
-        const adminTestsContainerList = document.getElementById('admin-student-tests-container');
-        adminTestsContainerList.innerHTML = '';
         const results = { ...(progressData.tests_results || {}) };
         adminLatestTestsResults = results;
-
-        if (courseData && courseData.tests_list && courseData.tests_list.length > 0) {
-            courseData.tests_list.forEach(test => {
-                const score = results[test.id];
-                const hasScore = hasTestScore(score);
-                const displayScore = hasScore ? score : 'Нет результата';
-
-                const row = document.createElement('div');
-                row.className = 'form-row';
-                row.style.alignItems = 'center';
-                row.style.padding = '12px 0';
-                row.style.borderBottom = '1px solid var(--border)';
-
-                let resetBtnHtml = '';
-                if (hasScore) {
-                    resetBtnHtml = `<button class="btn-secondary admin-reset-test-btn" data-testid="${escapeHtml(test.id)}" style="padding: 4px 10px; font-size: 0.8rem; border-color: var(--error); color: var(--error); margin-left: 12px; transition: all 0.2s;">Сбросить</button>`;
-                }
-
-                row.innerHTML = `
-                    <div style="flex: 2;">
-                        <div style="color: var(--text-main); font-weight: 500; font-size: 1rem;">${escapeHtml(test.title)}</div>
-                    </div>
-                    <div style="flex: 1; text-align: right; display: flex; justify-content: flex-end; align-items: center;">
-                        <span style="font-weight: 600; font-size: 1.1rem; color: ${hasScore ? 'var(--accent)' : 'var(--text-muted)'};">
-                            Результат: ${escapeHtml(displayScore)}
-                        </span>
-                        ${resetBtnHtml}
-                    </div>
-                `;
-                adminTestsContainerList.appendChild(row);
-            });
-            if (adminTestsContainerList.lastElementChild) { adminTestsContainerList.lastElementChild.style.borderBottom = 'none'; }
-
-            adminTestsContainerList.querySelectorAll('.admin-reset-test-btn').forEach(btn => {
-                btn.onclick = async (e) => {
-                    e.preventDefault();
-                    if (btn.dataset.confirm === 'true') {
-                        btn.innerText = '...';
-                        try {
-                            await setDoc(doc(db, 'students_progress', state.selectedStudentUid), {
-                                [state.adminCurrentSubject]: {
-                                    tests_results: { [btn.dataset.testid]: deleteField() }
-                                }
-                            }, { merge: true });
-                            delete adminLatestTestsResults[btn.dataset.testid];
-                            updateCockpitSummaries();
-                            btn.parentElement.innerHTML = '<span style="color: var(--text-muted); font-size: 0.9rem;">Сброшено.</span>';
-                        } catch (err) { console.error(err); }
-                    } else {
-                        btn.dataset.confirm = 'true';
-                        btn.innerText = 'Точно?';
-                        btn.style.backgroundColor = 'var(--error)';
-                        btn.style.color = '#fff';
-                        setTimeout(() => {
-                            if (btn && btn.parentElement) {
-                                btn.dataset.confirm = 'false';
-                                btn.innerText = 'Сбросить';
-                                btn.style.background = 'transparent';
-                                btn.style.color = 'var(--error)';
-                            }
-                        }, 3000);
-                    }
-                };
-            });
-        } else {
-            adminTestsContainerList.innerHTML = '<span style="color: var(--text-muted);">В курсе ученика нет тестов.</span>';
-        }
+        renderStudentTestsPanel();
 
         persTheoryContainer.innerHTML = '';
         persHwContainer.innerHTML = '';
@@ -832,89 +1324,8 @@ export function setupAdminStudents() {
         (progressData.personal_hw_links || []).forEach(l => createPersonalLinkRow(persHwContainer, 'pers-hw-title', 'pers-hw-url', l.title, l.url));
         (progressData.personal_reference_links || []).forEach(l => createPersonalLinkRow(persRefContainer, 'pers-ref-title', 'pers-ref-url', l.title, l.url));
 
-        const adminCheckpointsContainer = document.getElementById('admin-student-checkpoints-list');
-        adminCheckpointsContainer.innerHTML = '';
-        if (courseData && courseData.checkpoints_list && courseData.checkpoints_list.length > 0) {
-            let hasActive = false;
-            courseData.checkpoints_list.forEach(cp => {
-                if (cp.status !== 'yellow') return;
-                hasActive = true;
-
-                const res = progressData.checkpoints_results?.[cp.id] || { student_hw_url: '', feedback: '' };
-                const row = document.createElement('div');
-                row.className = 'form-row cp-result-row';
-                row.style.marginBottom = '16px';
-                row.style.borderBottom = '1px solid var(--border)';
-                row.style.paddingBottom = '16px';
-                row.innerHTML = `
-                    <input type="hidden" class="cp-id">
-                    <div style="flex: 2; display: flex; flex-direction: column; gap: 8px;">
-                        <div class="cp-row-title" style="color: var(--text-main); font-weight: 500; font-size: 1rem;"></div>
-                        <textarea class="form-input cp-solurl" placeholder="URL решения (через Enter)" rows="2" style="resize: vertical;"></textarea>
-                    </div>
-                    <div style="flex: 3; display: flex; flex-direction: column;">
-                        <textarea class="form-input cp-feedback" placeholder="Обратная связь" rows="3" style="resize: vertical;"></textarea>
-                    </div>
-                `;
-                row.querySelector('.cp-id').value = cp.id;
-                const titleEl = row.querySelector('.cp-row-title');
-                titleEl.textContent = cp.title || '';
-                titleEl.insertAdjacentHTML('beforeend', ` <span class="tag ${cp.status}" style="font-size: 0.7rem; margin-left: 8px;">Активно</span>`);
-                row.querySelector('.cp-solurl').value = res.student_hw_url || '';
-                row.querySelector('.cp-feedback').value = res.feedback || '';
-                adminCheckpointsContainer.appendChild(row);
-            });
-
-            if (!hasActive) {
-                adminCheckpointsContainer.innerHTML = '<span style="color: var(--text-muted);">Нет активных контрольных точек для проверки.</span>';
-            }
-        } else {
-            adminCheckpointsContainer.innerHTML = '<span style="color: var(--text-muted);">В курсе нет контрольных точек.</span>';
-        }
-
-        const detailsArchCp = document.getElementById('details-arch-checkpoints');
-        const summaryArchCp = document.getElementById('summary-arch-checkpoints');
-        const archCpList = document.getElementById('admin-arch-checkpoints-list');
-        const completedCps = (courseData?.checkpoints_list || []).filter(cp => cp.status === 'green').slice().reverse();
-        archCpList.innerHTML = '';
-        if (completedCps.length > 0) {
-            detailsArchCp.style.display = 'block';
-            if (summaryArchCp) summaryArchCp.textContent = `Завершённые контрольные точки (${completedCps.length})`;
-            const cpTable = document.createElement('table');
-            cpTable.className = 'admin-archive-table';
-            const cpRowsHtml = completedCps.map(cp => {
-                const res = progressData.checkpoints_results?.[cp.id] || {};
-                const hwHtml = formatLinksHtml(cp.hw_url, 'Задание');
-                const solHtml = formatLinksHtml(res.student_hw_url, 'Решение', true);
-                const fbHtml = res.feedback && res.feedback.trim()
-                    ? escapeHtml(res.feedback)
-                    : '<span style="color: var(--text-muted);">—</span>';
-                return `
-                    <tr>
-                        <td style="font-weight: 500; color: var(--text-main);">${escapeHtml(cp.title || '—')}</td>
-                        <td>${hwHtml}</td>
-                        <td><span class="tag green">Завершено</span></td>
-                        <td>${solHtml}</td>
-                        <td style="white-space: pre-wrap; color: var(--text-muted);">${fbHtml}</td>
-                    </tr>
-                `;
-            }).join('');
-            cpTable.innerHTML = `
-                <thead>
-                    <tr>
-                        <th style="width: 24%;">Название среза</th>
-                        <th style="width: 14%;">Задание</th>
-                        <th style="width: 14%;">Статус</th>
-                        <th style="width: 16%;">Решение</th>
-                        <th>Обратная связь</th>
-                    </tr>
-                </thead>
-                <tbody>${cpRowsHtml}</tbody>
-            `;
-            archCpList.appendChild(cpTable);
-        } else {
-            detailsArchCp.style.display = 'none';
-        }
+        renderStudentCheckpointsPanel();
+        renderStudentFlashcardsPanel();
 
         adminArchiveState.pending_hw = progressDataAll.pending_hw || [];
         adminArchiveState.removed_pending_hw = [];
@@ -983,6 +1394,102 @@ export function setupAdminStudents() {
     document.addEventListener('keydown', (e) => {
         if (e.key === 'Escape' && panelOverlay && panelOverlay.classList.contains('open')) {
             closeStudentPanel();
+        }
+    });
+
+    // Обработчики персональных тестов, срезов и карточек
+    const enablePersonalTests = (addEmptyRow = false) => {
+        if (!adminPersonalOverrides.usePersonalTests) {
+            adminPersonalOverrides.usePersonalTests = true;
+            adminPersonalOverrides.tests = (adminSelectedCourseData?.tests_list || []).map(t => ({ ...t }));
+        } else {
+            syncPersonalTestsFromDom();
+        }
+        if (addEmptyRow) {
+            adminPersonalOverrides.tests.push({
+                id: 'test_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
+                title: '',
+                limit: '',
+                questions: '',
+                url: '',
+                status: 'active'
+            });
+        }
+        state.hasUnsavedAdminChanges = true;
+        renderStudentTestsPanel();
+        updateCockpitSummaries();
+    };
+    document.getElementById('btn-student-add-test').onclick = (e) => { e.preventDefault(); enablePersonalTests(true); };
+    document.getElementById('btn-student-enable-pers-tests').onclick = (e) => { e.preventDefault(); enablePersonalTests(false); };
+    document.getElementById('btn-student-inherit-tests').onclick = (e) => {
+        e.preventDefault();
+        adminPersonalOverrides.usePersonalTests = false;
+        adminPersonalOverrides.tests = [];
+        state.hasUnsavedAdminChanges = true;
+        renderStudentTestsPanel();
+        updateCockpitSummaries();
+    };
+
+    const enablePersonalCheckpoints = (addEmptyRow = false) => {
+        syncActiveCheckpointInputsToState();
+        if (!adminPersonalOverrides.usePersonalCheckpoints) {
+            adminPersonalOverrides.usePersonalCheckpoints = true;
+            adminPersonalOverrides.checkpoints = (adminSelectedCourseData?.checkpoints_list || []).map(c => ({ ...c }));
+        } else {
+            syncPersonalCheckpointsFromDom();
+        }
+        if (addEmptyRow) {
+            adminPersonalOverrides.checkpoints.push({
+                id: 'cp_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
+                title: '',
+                hw_url: '',
+                status: 'yellow'
+            });
+        }
+        state.hasUnsavedAdminChanges = true;
+        renderStudentCheckpointsPanel();
+        updateCockpitSummaries();
+    };
+    document.getElementById('btn-student-add-cp').onclick = (e) => { e.preventDefault(); enablePersonalCheckpoints(true); };
+    document.getElementById('btn-student-enable-pers-cp').onclick = (e) => { e.preventDefault(); enablePersonalCheckpoints(false); };
+    document.getElementById('btn-student-inherit-cp').onclick = (e) => {
+        e.preventDefault();
+        syncActiveCheckpointInputsToState();
+        adminPersonalOverrides.usePersonalCheckpoints = false;
+        adminPersonalOverrides.checkpoints = [];
+        state.hasUnsavedAdminChanges = true;
+        renderStudentCheckpointsPanel();
+        updateCockpitSummaries();
+    };
+
+    document.getElementById('btn-student-enable-pers-fc').onclick = (e) => {
+        e.preventDefault();
+        adminPersonalOverrides.usePersonalFc = true;
+        adminPersonalOverrides.allowedFc = adminSelectedCourseData ? (adminSelectedCourseData.allowed_flashcards ?? '*') : '*';
+        state.hasUnsavedAdminChanges = true;
+        renderStudentFlashcardsPanel();
+        updateCockpitSummaries();
+    };
+    document.getElementById('btn-student-inherit-fc').onclick = (e) => {
+        e.preventDefault();
+        adminPersonalOverrides.usePersonalFc = false;
+        state.hasUnsavedAdminChanges = true;
+        renderStudentFlashcardsPanel();
+        updateCockpitSummaries();
+    };
+    document.querySelectorAll('.student-fc-filter-btn').forEach(btn => {
+        btn.onclick = (e) => {
+            e.preventDefault();
+            adminPersonalOverrides.fcFilter = btn.dataset.filter;
+            document.querySelectorAll('.student-fc-filter-btn').forEach(b => b.classList.toggle('active', b === btn));
+            renderStudentFlashcardsPanel();
+        };
+    });
+
+    onFlashcardsLoaded(() => {
+        if (state.selectedStudentUid) {
+            renderStudentFlashcardsPanel();
+            updateCockpitSummaries();
         }
     });
 
@@ -1245,19 +1752,17 @@ export function setupAdminStudents() {
             return arr;
         };
 
+        syncActiveCheckpointInputsToState();
+        syncPersonalTestsFromDom();
+        syncPersonalCheckpointsFromDom();
+
         const cpUpdates = {};
         const nextCheckpoints = { ...(adminArchiveState.checkpoints_results || {}) };
-        document.querySelectorAll('.cp-result-row').forEach(row => {
-            const id = row.querySelector('.cp-id').value;
-            const url = row.querySelector('.cp-solurl').value.trim();
-            const feedback = row.querySelector('.cp-feedback').value.trim();
-            if (url || feedback) {
-                const entry = { student_hw_url: url, feedback: feedback };
-                cpUpdates[id] = entry;
-                nextCheckpoints[id] = entry;
-            } else if (nextCheckpoints[id]) {
+        adminArchiveState.dirtyCheckpoints.forEach(id => {
+            if (nextCheckpoints[id]) {
+                cpUpdates[id] = nextCheckpoints[id];
+            } else {
                 cpUpdates[id] = deleteField();
-                delete nextCheckpoints[id];
             }
         });
 
@@ -1266,12 +1771,32 @@ export function setupAdminStudents() {
             personal_hw_deadline: document.getElementById('admin-pers-deadline').value.trim(),
             personal_lesson_link: document.getElementById('admin-pers-link').value.trim(),
             personal_skill_tree_url: document.getElementById('admin-pers-skilltree').value.trim(),
+            personal_start_date: document.getElementById('admin-pers-start-date').value,
+            personal_end_date: document.getElementById('admin-pers-end-date').value,
             personal_theory_links: getPersonalLinks(persTheoryContainer, 'pers-theory-title', 'pers-theory-url'),
             personal_hw_links: getPersonalLinks(persHwContainer, 'pers-hw-title', 'pers-hw-url'),
             personal_reference_links: getPersonalLinks(persRefContainer, 'pers-ref-title', 'pers-ref-url'),
             archive_topics: adminArchiveState.topics,
             archive_hw: adminArchiveState.hw
         };
+
+        if (adminPersonalOverrides.usePersonalTests) {
+            subjectPayload.personal_tests_list = adminPersonalOverrides.tests.filter(t => t.title);
+        } else if (adminPersonalOverrides.hadPersonalTests) {
+            subjectPayload.personal_tests_list = deleteField();
+        }
+
+        if (adminPersonalOverrides.usePersonalCheckpoints) {
+            subjectPayload.personal_checkpoints_list = adminPersonalOverrides.checkpoints.filter(c => c.title);
+        } else if (adminPersonalOverrides.hadPersonalCheckpoints) {
+            subjectPayload.personal_checkpoints_list = deleteField();
+        }
+
+        if (adminPersonalOverrides.usePersonalFc) {
+            subjectPayload.personal_allowed_flashcards = adminPersonalOverrides.allowedFc;
+        } else if (adminPersonalOverrides.hadPersonalFc) {
+            subjectPayload.personal_allowed_flashcards = deleteField();
+        }
 
         if (adminArchiveState.isLegacyPhysics && Object.keys(nextCheckpoints).length > 0) {
             subjectPayload.checkpoints_results = nextCheckpoints;
@@ -1291,7 +1816,11 @@ export function setupAdminStudents() {
             await setDoc(doc(db, 'students_progress', state.selectedStudentUid), progressPayload, { merge: true });
             adminArchiveState.removed_pending_hw = [];
             adminArchiveState.checkpoints_results = nextCheckpoints;
+            adminArchiveState.dirtyCheckpoints = new Set();
             adminArchiveState.isLegacyPhysics = false;
+            adminPersonalOverrides.hadPersonalTests = adminPersonalOverrides.usePersonalTests;
+            adminPersonalOverrides.hadPersonalCheckpoints = adminPersonalOverrides.usePersonalCheckpoints;
+            adminPersonalOverrides.hadPersonalFc = adminPersonalOverrides.usePersonalFc;
             status.textContent = "Успешно сохранено!";
             state.hasUnsavedAdminChanges = false;
             updateCockpitSummaries();

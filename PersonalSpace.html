@@ -661,6 +661,18 @@
                                         </div>
                                     </button>
 
+                                    <button type="button" class="cockpit-tile cockpit-open-panel" data-panel="flashcards">
+                                        <div class="cockpit-tile-icon"><i data-lucide="layers" style="width: 20px; height: 20px;"></i></div>
+                                        <div class="cockpit-tile-body">
+                                            <div class="cockpit-tile-title">
+                                                <span>Флэш-карточки</span>
+                                                <span id="tile-badge-flashcards" class="cockpit-badge">Из курса</span>
+                                            </div>
+                                            <div id="tile-meta-flashcards" class="cockpit-tile-meta">Загрузка...</div>
+                                            <div id="tile-sub-flashcards" class="cockpit-tile-sub">Открытые темы карточек для повторения</div>
+                                        </div>
+                                    </button>
+
                                     <button type="button" class="cockpit-tile cockpit-open-panel" data-panel="skilltree">
                                         <div class="cockpit-tile-icon"><i data-lucide="network" style="width: 20px; height: 20px;"></i></div>
                                         <div class="cockpit-tile-body">
@@ -673,15 +685,15 @@
                                         </div>
                                     </button>
 
-                                    <button type="button" class="cockpit-tile cockpit-open-panel" data-panel="settings">
+                                    <button type="button" class="cockpit-tile span-2 cockpit-open-panel" data-panel="settings">
                                         <div class="cockpit-tile-icon"><i data-lucide="sliders" style="width: 20px; height: 20px;"></i></div>
                                         <div class="cockpit-tile-body">
                                             <div class="cockpit-tile-title">
-                                                <span>Настройки и курс</span>
+                                                <span>Настройки, курс и даты прогресса</span>
                                                 <span id="tile-badge-settings" class="cockpit-badge">Курс</span>
                                             </div>
                                             <div id="tile-meta-settings" class="cockpit-tile-meta">Курс не назначен</div>
-                                            <div id="tile-sub-settings" class="cockpit-tile-sub">Смена курса и флаг индивидуального обучения</div>
+                                            <div id="tile-sub-settings" class="cockpit-tile-sub">Смена курса, индивидуальные даты прогресс-бара и режим обучения</div>
                                         </div>
                                     </button>
                                 </div>
@@ -706,6 +718,7 @@
                                                 <button type="button" class="student-modal-tab" data-panel="hw"><i data-lucide="clipboard-check" style="width: 15px; height: 15px;"></i> Архив ДЗ</button>
                                                 <button type="button" class="student-modal-tab" data-panel="checkpoints"><i data-lucide="flag" style="width: 15px; height: 15px;"></i> Срезы</button>
                                                 <button type="button" class="student-modal-tab" data-panel="tests"><i data-lucide="file-check-2" style="width: 15px; height: 15px;"></i> Тесты</button>
+                                                <button type="button" class="student-modal-tab" data-panel="flashcards"><i data-lucide="layers" style="width: 15px; height: 15px;"></i> Карточки</button>
                                                 <button type="button" class="student-modal-tab" data-panel="skilltree"><i data-lucide="network" style="width: 15px; height: 15px;"></i> Древо</button>
                                                 <button type="button" class="student-modal-tab" data-panel="settings"><i data-lucide="sliders" style="width: 15px; height: 15px;"></i> Настройки</button>
                                             </div>
@@ -836,7 +849,24 @@
 
                                             <!-- ПАНЕЛЬ 4: КОНТРОЛЬНЫЕ ТОЧКИ -->
                                             <div class="student-modal-panel" data-panel="checkpoints">
-                                                <h2 style="margin: 0; border: none; padding: 0;">Контрольные точки</h2>
+                                                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+                                                    <h2 style="margin: 0; border: none; padding: 0;">Контрольные точки</h2>
+                                                    <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                                                        <button type="button" id="btn-student-inherit-cp" class="btn-secondary" style="display: none; padding: 6px 12px; font-size: 0.85rem; color: var(--text-muted);">Наследовать из курса</button>
+                                                        <button type="button" id="btn-student-add-cp" class="btn-primary" style="padding: 6px 14px; font-size: 0.85rem;">+ Добавить срез</button>
+                                                    </div>
+                                                </div>
+
+                                                <div id="student-cp-mode-banner" class="override-banner">
+                                                    <span>Срезы наследуются из базового курса. Нажмите «+ Добавить срез» или «Настроить индивидуально», чтобы управлять ими отдельно для этого ученика.</span>
+                                                    <button type="button" id="btn-student-enable-pers-cp" class="btn-secondary" style="padding: 5px 12px; font-size: 0.82rem;">Настроить индивидуально</button>
+                                                </div>
+
+                                                <div id="student-pers-cp-editor-card" class="card" style="display: none;">
+                                                    <h4 style="margin: 0 0 14px 0; color: var(--text-main);">Индивидуальный список срезов</h4>
+                                                    <div id="admin-student-pers-cp-container" style="display: flex; flex-direction: column; gap: 12px;"></div>
+                                                </div>
+
                                                 <div class="card">
                                                     <h4 style="margin: 0 0 14px 0; color: var(--text-main);">Активные (на проверке)</h4>
                                                     <div id="admin-student-checkpoints-list" style="display: flex; flex-direction: column; gap: 8px;"></div>
@@ -849,13 +879,53 @@
 
                                             <!-- ПАНЕЛЬ 5: ТЕСТЫ -->
                                             <div class="student-modal-panel" data-panel="tests">
-                                                <h2 style="margin: 0; border: none; padding: 0;">Результаты тестов</h2>
+                                                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+                                                    <h2 style="margin: 0; border: none; padding: 0;">Тесты и результаты</h2>
+                                                    <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                                                        <button type="button" id="btn-student-inherit-tests" class="btn-secondary" style="display: none; padding: 6px 12px; font-size: 0.85rem; color: var(--text-muted);">Наследовать из курса</button>
+                                                        <button type="button" id="btn-student-add-test" class="btn-primary" style="padding: 6px 14px; font-size: 0.85rem;">+ Добавить тест</button>
+                                                    </div>
+                                                </div>
+
+                                                <div id="student-tests-mode-banner" class="override-banner">
+                                                    <span>Тесты наследуются из базового курса. Нажмите «+ Добавить тест» или «Настроить индивидуально», чтобы назначать и открывать тесты отдельно этому ученику.</span>
+                                                    <button type="button" id="btn-student-enable-pers-tests" class="btn-secondary" style="padding: 5px 12px; font-size: 0.82rem;">Настроить индивидуально</button>
+                                                </div>
+
                                                 <div class="card">
-                                                    <div id="admin-student-tests-container" style="display: flex; flex-direction: column;"></div>
+                                                    <div id="admin-student-tests-container" style="display: flex; flex-direction: column; gap: 12px;"></div>
                                                 </div>
                                             </div>
 
-                                            <!-- ПАНЕЛЬ 6: ДРЕВО НАВЫКОВ (ВО ВЕСЬ ЭКРАН) -->
+                                            <!-- ПАНЕЛЬ 6: ФЛЭШ-КАРТОЧКИ -->
+                                            <div class="student-modal-panel" data-panel="flashcards">
+                                                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+                                                    <h2 style="margin: 0; border: none; padding: 0;">Доступ к флэш-карточкам</h2>
+                                                    <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                                                        <button type="button" id="btn-student-inherit-fc" class="btn-secondary" style="display: none; padding: 6px 12px; font-size: 0.85rem; color: var(--text-muted);">Наследовать из курса</button>
+                                                    </div>
+                                                </div>
+
+                                                <div id="student-fc-mode-banner" class="override-banner">
+                                                    <span>Доступ к карточкам наследуется из базового курса.</span>
+                                                    <button type="button" id="btn-student-enable-pers-fc" class="btn-secondary" style="padding: 5px 12px; font-size: 0.82rem;">Настроить индивидуально</button>
+                                                </div>
+
+                                                <div class="card">
+                                                    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 14px;">
+                                                        <div class="fc-filter-bar" style="padding: 0; border: none;">
+                                                            <button type="button" class="fc-filter-btn student-fc-filter-btn active" data-filter="subject">Текущий предмет</button>
+                                                            <button type="button" class="fc-filter-btn student-fc-filter-btn" data-filter="all">Все темы</button>
+                                                        </div>
+                                                        <span id="student-fc-summary-label" style="font-size: 0.85rem; color: var(--text-muted);"></span>
+                                                    </div>
+                                                    <div id="admin-student-fc-checkboxes" style="display: flex; flex-direction: column; gap: 8px; max-height: 55vh; overflow-y: auto; padding: 12px; background: var(--bg-main); border-radius: 8px; border: 1px solid var(--border);">
+                                                        <span style="color: var(--text-muted); font-size: 0.9rem;">Загрузка тем...</span>
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            <!-- ПАНЕЛЬ 7: ДРЕВО НАВЫКОВ (ВО ВЕСЬ ЭКРАН) -->
                                             <div class="student-modal-panel" data-panel="skilltree">
                                                 <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;">
                                                     <h2 style="margin: 0; border: none; padding: 0;">Древо навыков</h2>
@@ -869,10 +939,11 @@
                                                 </div>
                                             </div>
 
-                                            <!-- ПАНЕЛЬ 7: НАСТРОЙКИ И КУРС -->
+                                            <!-- ПАНЕЛЬ 8: НАСТРОЙКИ И КУРС -->
                                             <div class="student-modal-panel" data-panel="settings">
-                                                <h2 style="margin: 0; border: none; padding: 0;">Настройки курса ученика</h2>
+                                                <h2 style="margin: 0; border: none; padding: 0;">Настройки курса и прогресса</h2>
                                                 <div class="card">
+                                                    <h4 style="margin: 0 0 14px 0; color: var(--text-main);">Привязка к курсу-шаблону</h4>
                                                     <div class="form-row" style="align-items: flex-end;">
                                                         <div class="form-group" style="margin-bottom: 0; flex: 2;">
                                                             <label style="color: var(--text-muted); font-size: 0.85rem;">Назначенный курс (<span id="admin-subject-label">Физика</span>): <span id="current-student-course-display" style="color: var(--text-main); font-weight: 500;"></span></label>
@@ -888,6 +959,21 @@
                                                         </div>
                                                         <button id="btn-change-student-course" class="btn-secondary" style="height: 100%;">Применить</button>
                                                         <span id="change-course-status" style="margin-left: 12px; font-size: 0.9rem; color: var(--accent);"></span>
+                                                    </div>
+                                                </div>
+
+                                                <div class="card">
+                                                    <h4 style="margin: 0 0 6px 0; color: var(--text-main);">Индивидуальные даты прогресс-бара</h4>
+                                                    <p style="margin: 0 0 16px 0; color: var(--text-muted); font-size: 0.88rem;">Переопределяют даты базового курса для шкалы прогресса в кабинете ученика. Оставьте пустыми, чтобы брать из курса.</p>
+                                                    <div class="form-row">
+                                                        <div class="form-group" style="margin-bottom: 0;">
+                                                            <label>Дата старта (personal_start_date)</label>
+                                                            <input type="date" id="admin-pers-start-date" class="form-input">
+                                                        </div>
+                                                        <div class="form-group" style="margin-bottom: 0;">
+                                                            <label>Дата окончания / экзамена (personal_end_date)</label>
+                                                            <input type="date" id="admin-pers-end-date" class="form-input">
+                                                        </div>
                                                     </div>
                                                 </div>
                                             </div>

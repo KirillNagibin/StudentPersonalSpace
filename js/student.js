@@ -51,7 +51,7 @@ export function loadStudentSubjectData() {
         courseId = state.studentRawDbData.math_course_id || '';
     }
 
-    document.getElementById('profile-course').textContent = courseId || 'Курс не назначен';
+    document.getElementById('profile-course').textContent = courseId || (state.studentRawDbData.is_individual ? 'Индивидуальное обучение' : 'Курс не назначен');
 
     if (courseId) {
         state.unsubCourse = onSnapshot(doc(db, 'courses', courseId), (docSnap) => {
@@ -102,7 +102,11 @@ export function renderArchive() {
         topicsContainer.innerHTML = htmlStr;
     }
 
-    const checks = state.currentCourseData?.checkpoints_list?.slice().reverse() || [];
+    const hasPersonalCps = Array.isArray(state.currentProgressData?.personal_checkpoints_list);
+    const checksSource = hasPersonalCps
+        ? state.currentProgressData.personal_checkpoints_list
+        : (state.currentCourseData?.checkpoints_list || []);
+    const checks = checksSource.slice().reverse();
     const checkResults = state.currentProgressData?.checkpoints_results || {};
     checkContainer.innerHTML = '';
     if (checks.length === 0) {
@@ -193,9 +197,11 @@ export function updateStudentDashboardUI() {
     }
 
     const progContainer = document.getElementById('course-progress-container');
-    if (state.currentCourseData?.start_date && state.currentCourseData?.end_date) {
-        const startDate = new Date(state.currentCourseData.start_date);
-        const endDate = new Date(state.currentCourseData.end_date);
+    const rawStartDate = state.currentProgressData?.personal_start_date || state.currentCourseData?.start_date;
+    const rawEndDate = state.currentProgressData?.personal_end_date || state.currentCourseData?.end_date;
+    if (rawStartDate && rawEndDate) {
+        const startDate = new Date(rawStartDate);
+        const endDate = new Date(rawEndDate);
         const now = new Date();
 
         if (!isNaN(startDate) && !isNaN(endDate) && endDate > startDate) {
@@ -236,7 +242,10 @@ export function updateStudentDashboardUI() {
     if (fcIframe) {
         getDoc(doc(db, 'courses', '_global_flashcards_')).then(fcSnap => {
             const globalData = fcSnap.exists() ? JSON.parse(fcSnap.data().json_data || '{}') : {};
-            const rawAllowed = state.currentCourseData ? (state.currentCourseData.allowed_flashcards ?? '*') : '';
+            const hasPersonalFc = state.currentProgressData && typeof state.currentProgressData.personal_allowed_flashcards === 'string';
+            const rawAllowed = hasPersonalFc
+                ? state.currentProgressData.personal_allowed_flashcards
+                : (state.currentCourseData ? (state.currentCourseData.allowed_flashcards ?? '*') : '');
             const allowedStr = rawAllowed.trim();
             let filteredData = {};
 
@@ -362,14 +371,19 @@ export function renderTests() {
     if (!container) return;
     container.innerHTML = '';
 
-    if (!state.currentCourseData || !state.currentCourseData.tests_list || state.currentCourseData.tests_list.length === 0) {
+    const hasPersonalTests = Array.isArray(state.currentProgressData?.personal_tests_list);
+    const effectiveTests = hasPersonalTests
+        ? state.currentProgressData.personal_tests_list
+        : (state.currentCourseData?.tests_list || []);
+
+    if (effectiveTests.length === 0) {
         container.innerHTML = '<div class="placeholder-text" style="grid-column: span 2;">Нет доступных тестов</div>';
         return;
     }
 
     const results = (state.currentProgressData && state.currentProgressData.tests_results) ? state.currentProgressData.tests_results : {};
 
-    state.currentCourseData.tests_list.forEach(test => {
+    effectiveTests.forEach(test => {
         const score = results[test.id];
         const hasScore = hasTestScore(score);
         const card = document.createElement('div');
