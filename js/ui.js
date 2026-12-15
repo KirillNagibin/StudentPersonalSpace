@@ -71,25 +71,9 @@ export function createSafeLinkElement(url, text, iconName, className = 'pdf-link
 }
 
 export function setupGlobalUI() {
-    window.switchView = function (viewId, element) {
-        document.querySelectorAll('#student-view .nav-item').forEach(el => el.classList.remove('active'));
-        element.classList.add('active');
-
-        document.querySelectorAll('#student-view .view').forEach(el => el.classList.remove('active'));
-        const targetView = document.getElementById('view-' + viewId);
-        targetView.classList.add('active');
-
-        if (viewId === 'skilltree') {
-            const iframe = document.getElementById('skilltree-frame');
-            const src = iframe.getAttribute('src');
-            const dataSrc = iframe.getAttribute('data-src');
-            if ((!src || src === "") && dataSrc) iframe.setAttribute('src', dataSrc);
-        }
-        if (window.innerWidth <= 768) document.getElementById('sidebar').classList.remove('open');
-    };
-
     window.toggleSidebar = function (sidebarId) {
-        document.getElementById(sidebarId).classList.toggle('open');
+        const el = document.getElementById(sidebarId);
+        if (el) el.classList.toggle('open');
     };
 
     window.switchAdminView = async function (viewId, element) {

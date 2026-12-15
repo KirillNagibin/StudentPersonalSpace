@@ -2,15 +2,130 @@ import { db, doc, getDoc, setDoc, onSnapshot } from './firebase-config.js';
 import { state } from './state.js';
 import { buildSkillTreeUrl, hasTestScore, setStudentSubjectUI, createSafeLinkElement, escapeHtml } from './ui.js';
 
+let lastFcPayloadSignature = null;
+let cachedFcPayload = null;
+let activeStudentPanel = null;
+let pendingStudentSkillTreeUrl = '';
+
+function ensureStudentSkillTreeLoaded() {
+    const skillTree = document.getElementById('skilltree-frame');
+    const skillTreePlaceholder = document.getElementById('skilltree-placeholder');
+    if (!skillTree || !skillTreePlaceholder) return;
+
+    if (pendingStudentSkillTreeUrl) {
+        if (skillTree.dataset.loadedUrl !== pendingStudentSkillTreeUrl) {
+            skillTree.src = pendingStudentSkillTreeUrl;
+            skillTree.dataset.loadedUrl = pendingStudentSkillTreeUrl;
+        }
+        skillTree.style.display = 'block';
+        skillTreePlaceholder.style.display = 'none';
+        skillTree.parentElement.style.alignItems = 'stretch';
+        skillTree.parentElement.style.justifyContent = 'flex-start';
+    } else {
+        if (skillTree.dataset.loadedUrl) {
+            skillTree.src = '';
+            delete skillTree.dataset.loadedUrl;
+        }
+        skillTree.style.display = 'none';
+        skillTreePlaceholder.style.display = 'block';
+        skillTree.parentElement.style.alignItems = 'center';
+        skillTree.parentElement.style.justifyContent = 'center';
+    }
+}
+
+function openStudentViewPanel(panelName) {
+    const overlay = document.getElementById('student-view-overlay');
+    const modalBody = document.getElementById('student-view-modal-body');
+    if (!overlay || !panelName) return;
+
+    activeStudentPanel = panelName;
+    const pill = document.getElementById('student-view-subject-pill');
+    if (pill) {
+        const isMath = state.studentCurrentSubject === 'math';
+        pill.textContent = isMath ? 'Математика' : 'Физика';
+        pill.className = `tag ${isMath ? 'green' : 'blue'}`;
+        pill.style.cssText = 'font-size: 0.76rem; padding: 3px 10px;';
+    }
+
+    overlay.querySelectorAll('.student-view-tab').forEach(tab => {
+        tab.classList.toggle('active', tab.dataset.panel === panelName);
+    });
+    overlay.querySelectorAll('.student-view-panel').forEach(panel => {
+        panel.classList.toggle('active', panel.dataset.panel === panelName);
+    });
+
+    if (modalBody) {
+        modalBody.classList.toggle('fullscreen-embed', panelName === 'skilltree' || panelName === 'flashcards');
+        modalBody.scrollTop = 0;
+    }
+
+    overlay.classList.add('open');
+
+    if (panelName === 'skilltree') {
+        ensureStudentSkillTreeLoaded();
+    } else if (panelName === 'flashcards' && cachedFcPayload) {
+        const fcIframe = document.getElementById('student-fc-iframe');
+        if (fcIframe && fcIframe.contentWindow) {
+            fcIframe.contentWindow.postMessage({ type: 'LOAD_FLASHCARDS', data: cachedFcPayload.data, theme: cachedFcPayload.theme }, '*');
+        }
+    }
+    if (window.lucide) window.lucide.createIcons({ root: overlay });
+}
+
+function closeStudentViewPanel() {
+    const overlay = document.getElementById('student-view-overlay');
+    if (!overlay) return;
+    overlay.classList.remove('open');
+    activeStudentPanel = null;
+}
+
 export function setupStudentLogic() {
     // Переключение предметов ученика
     document.querySelectorAll('.student-subject-tab').forEach(btn => {
         btn.onclick = (e) => {
             const target = e.target.closest('.student-subject-tab');
             if (!target) return;
+            closeStudentViewPanel();
             setStudentSubjectUI(target.dataset.subject);
             if (state.currentUserUid) loadStudentSubjectData();
         };
+    });
+
+    // Открытие плиток и навигация в оверлее ученика
+    document.querySelectorAll('.student-open-panel').forEach(tile => {
+        tile.onclick = (e) => {
+            e.preventDefault();
+            openStudentViewPanel(tile.dataset.panel);
+        };
+    });
+
+    const overlay = document.getElementById('student-view-overlay');
+    if (overlay) {
+        overlay.querySelectorAll('.student-view-tab').forEach(tab => {
+            tab.onclick = (e) => {
+                e.preventDefault();
+                openStudentViewPanel(tab.dataset.panel);
+            };
+        });
+        overlay.addEventListener('click', (e) => {
+            if (e.target === overlay) closeStudentViewPanel();
+        });
+    }
+
+    const closeBtn = document.getElementById('student-view-close-btn');
+    if (closeBtn) {
+        closeBtn.onclick = (e) => {
+            e.preventDefault();
+            closeStudentViewPanel();
+        };
+    }
+
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && overlay && overlay.classList.contains('open')) {
+            const testOverlay = document.getElementById('test-overlay');
+            if (testOverlay && testOverlay.classList.contains('active')) return;
+            closeStudentViewPanel();
+        }
     });
 
     // Сообщения из встроенных тестов (iframe)
@@ -37,10 +152,9 @@ export function setupStudentLogic() {
     });
 }
 
-let lastFcPayloadSignature = null;
-
 export function loadStudentSubjectData() {
     lastFcPayloadSignature = null;
+    cachedFcPayload = null;
     if (state.unsubCourse) { state.unsubCourse(); state.unsubCourse = null; }
     if (state.unsubProgress) { state.unsubProgress(); state.unsubProgress = null; }
 
@@ -57,10 +171,12 @@ export function loadStudentSubjectData() {
         state.unsubCourse = onSnapshot(doc(db, 'courses', courseId), (docSnap) => {
             state.currentCourseData = docSnap.exists() ? docSnap.data() : null;
             updateStudentDashboardUI();
+            renderArchive();
         });
     } else {
         state.currentCourseData = null;
         updateStudentDashboardUI();
+        renderArchive();
     }
 
     state.unsubProgress = onSnapshot(doc(db, 'students_progress', state.currentUserUid), (docSnap) => {
@@ -167,33 +283,47 @@ export function renderArchive() {
         });
         hwContainer.innerHTML = htmlStr;
     }
+
+    // Обновляем живые счётчики на плитках архивов ученика
+    const topicsBadge = document.getElementById('st-tile-badge-topics');
+    const topicsMeta = document.getElementById('st-tile-meta-topics');
+    if (topicsBadge && topicsMeta) {
+        topicsBadge.textContent = String(topics.length);
+        topicsMeta.textContent = topics.length > 0 ? `Последняя: ${topics[0].title || 'Без названия'}` : 'Пока нет пройденных тем';
+    }
+
+    const hwBadge = document.getElementById('st-tile-badge-hw');
+    const hwMeta = document.getElementById('st-tile-meta-hw');
+    if (hwBadge && hwMeta) {
+        hwBadge.textContent = String(hws.length);
+        hwMeta.textContent = hws.length > 0 ? `Последнее: ${hws[0].hw_title || 'Без названия'}` : 'Пока нет проверенных ДЗ';
+    }
+
+    const cpBadge = document.getElementById('st-tile-badge-checkpoints');
+    const cpMeta = document.getElementById('st-tile-meta-checkpoints');
+    if (cpBadge && cpMeta) {
+        const activeCps = checks.filter(c => c.status === 'yellow').length;
+        const doneCps = checks.filter(c => c.status === 'green').length;
+        cpBadge.textContent = activeCps > 0 ? `${activeCps} акт.` : String(doneCps);
+        cpMeta.textContent = checks.length > 0 ? `Активных: ${activeCps} • Завершено: ${doneCps}` : 'Нет контрольных точек';
+    }
 }
 
 export function updateStudentDashboardUI() {
-    const skillTree = document.getElementById('skilltree-frame');
-    const skillTreePlaceholder = document.getElementById('skilltree-placeholder');
-    if (skillTree && skillTreePlaceholder) {
-        const baseSrc = state.currentProgressData?.personal_skill_tree_url || state.currentCourseData?.skill_tree_url;
-        if (baseSrc && baseSrc.trim()) {
-            const finalUrl = buildSkillTreeUrl(baseSrc, state.currentUserUid, false);
-            if (skillTree.dataset.loadedUrl !== finalUrl) {
-                skillTree.src = finalUrl;
-                skillTree.dataset.loadedUrl = finalUrl;
-            }
-            skillTree.style.display = 'block';
-            skillTreePlaceholder.style.display = 'none';
-            skillTree.parentElement.style.alignItems = 'stretch';
-            skillTree.parentElement.style.justifyContent = 'flex-start';
-        } else {
-            if (skillTree.dataset.loadedUrl) {
-                skillTree.src = '';
-                delete skillTree.dataset.loadedUrl;
-            }
-            skillTree.style.display = 'none';
-            skillTreePlaceholder.style.display = 'block';
-            skillTree.parentElement.style.alignItems = 'center';
-            skillTree.parentElement.style.justifyContent = 'center';
-        }
+    const baseSrc = state.currentProgressData?.personal_skill_tree_url || state.currentCourseData?.skill_tree_url;
+    pendingStudentSkillTreeUrl = (baseSrc && baseSrc.trim())
+        ? buildSkillTreeUrl(baseSrc, state.currentUserUid, false)
+        : '';
+
+    if (activeStudentPanel === 'skilltree') {
+        ensureStudentSkillTreeLoaded();
+    }
+
+    const treeBadge = document.getElementById('st-tile-badge-skilltree');
+    const treeMeta = document.getElementById('st-tile-meta-skilltree');
+    if (treeBadge && treeMeta) {
+        treeBadge.textContent = pendingStudentSkillTreeUrl ? 'Открыть' : 'Нет';
+        treeMeta.textContent = pendingStudentSkillTreeUrl ? 'Интерактивная карта прогресса' : 'Древо навыков пока не назначено';
     }
 
     const progContainer = document.getElementById('course-progress-container');
@@ -228,7 +358,12 @@ export function updateStudentDashboardUI() {
 
     const pTopic = state.currentProgressData?.personal_topic_title;
     const cTopic = state.currentCourseData?.topic_title || '';
-    document.getElementById('dash-topic-title').textContent = pTopic ? pTopic : cTopic;
+    const finalTopic = pTopic || cTopic;
+    const topicTitleEl = document.getElementById('dash-topic-title');
+    if (topicTitleEl) {
+        topicTitleEl.textContent = finalTopic || 'Тема занятия пока не задана';
+        topicTitleEl.style.color = finalTopic ? 'var(--text-main)' : 'var(--text-muted)';
+    }
 
     const pDeadline = state.currentProgressData?.personal_hw_deadline;
     const cDeadline = state.currentCourseData?.hw_deadline;
@@ -261,6 +396,14 @@ export function updateStudentDashboardUI() {
             }
 
             const theme = state.studentCurrentSubject;
+            cachedFcPayload = { data: filteredData, theme };
+            const fcCount = Object.keys(filteredData).length;
+            const fcBadge = document.getElementById('st-tile-badge-flashcards');
+            const fcMeta = document.getElementById('st-tile-meta-flashcards');
+            if (fcBadge && fcMeta) {
+                fcBadge.textContent = fcCount > 0 ? `${fcCount} тем` : 'Нет тем';
+                fcMeta.textContent = fcCount > 0 ? `Доступно тем для повторения: ${fcCount}` : 'Пока нет открытых тем';
+            }
             const signature = JSON.stringify({ theme, data: filteredData });
             const sendCards = () => {
                 if (fcIframe.contentWindow) {
@@ -355,8 +498,8 @@ function updateDashboardLinks() {
             a.href = finalLessonLink;
             a.target = '_blank';
             a.className = 'btn-primary';
-            a.style.cssText = 'text-decoration: none; display: inline-flex; width: 100%; padding: 16px; font-size: 1.1rem;';
-            a.innerHTML = '<i data-lucide="play-circle" style="margin-right: 8px;"></i> Присоединиться к уроку';
+            a.style.cssText = 'text-decoration: none; display: inline-flex; width: 100%; padding: 12px 18px; font-size: 0.98rem;';
+            a.innerHTML = '<i data-lucide="play-circle" style="width: 19px; height: 19px;"></i> Присоединиться к уроку';
             lessonLinkContainer.appendChild(a);
         } else {
             lessonLinkContainer.innerHTML = '<span style="color: var(--text-muted); font-size: 0.9rem;">Ссылка на занятие пока не добавлена.</span>';
@@ -375,13 +518,28 @@ export function renderTests() {
     const effectiveTests = hasPersonalTests
         ? state.currentProgressData.personal_tests_list
         : (state.currentCourseData?.tests_list || []);
+    const results = (state.currentProgressData && state.currentProgressData.tests_results) ? state.currentProgressData.tests_results : {};
+
+    const testBadge = document.getElementById('st-tile-badge-tests');
+    const testMeta = document.getElementById('st-tile-meta-tests');
+    if (testBadge && testMeta) {
+        const activeTodo = effectiveTests.filter(t => t.status === 'active' && !hasTestScore(results[t.id])).length;
+        const doneCount = effectiveTests.filter(t => hasTestScore(results[t.id])).length;
+        if (effectiveTests.length === 0) {
+            testBadge.textContent = '0';
+            testMeta.textContent = 'Нет доступных тестов';
+        } else {
+            testBadge.textContent = activeTodo > 0 ? `${activeTodo} акт.` : `${doneCount}/${effectiveTests.length}`;
+            testMeta.textContent = activeTodo > 0
+                ? `Доступно к прохождению: ${activeTodo} • Пройдено: ${doneCount}`
+                : `Пройдено ${doneCount} из ${effectiveTests.length}`;
+        }
+    }
 
     if (effectiveTests.length === 0) {
         container.innerHTML = '<div class="placeholder-text" style="grid-column: span 2;">Нет доступных тестов</div>';
         return;
     }
-
-    const results = (state.currentProgressData && state.currentProgressData.tests_results) ? state.currentProgressData.tests_results : {};
 
     effectiveTests.forEach(test => {
         const score = results[test.id];

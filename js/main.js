@@ -244,5 +244,9 @@ onAuthStateChanged(auth, async (user) => {
         state.currentProgressData = null;
         const skillTree = document.getElementById('skilltree-frame');
         if (skillTree) { skillTree.src = ''; delete skillTree.dataset.loadedUrl; }
+        const stOverlay = document.getElementById('student-view-overlay');
+        if (stOverlay) stOverlay.classList.remove('open');
+        const admOverlay = document.getElementById('student-panel-overlay');
+        if (admOverlay) admOverlay.classList.remove('open');
     }
 });

@@ -105,206 +105,291 @@
         
         <!-- УЧЕНИК -->
         <div id="student-view" class="role-view">
-            <header class="mobile-header">
-                <div style="font-weight: 600; font-size: 1.2rem;">Личный Кабинет</div>
-                <button class="hamburger-btn" onclick="toggleSidebar('sidebar')"><i data-lucide="menu"></i></button>
+            <header class="student-topbar">
+                <div class="student-topbar-profile">
+                    <div class="avatar" id="student-profile-avatar">УЧ</div>
+                    <div style="min-width: 0;">
+                        <div style="font-weight: 600; font-size: 1.02rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" id="profile-name">Ученик</div>
+                        <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" id="profile-course">...</div>
+                    </div>
+                </div>
+
+                <!-- Переключатель предметов для ученика (скрывается, если предмет один) -->
+                <div id="student-subject-switcher" class="student-topbar-switcher">
+                    <button type="button" class="btn-secondary student-subject-tab active" data-subject="physics" style="padding: 7px 14px; font-size: 0.85rem;"><i data-lucide="atom" style="width: 15px; height: 15px;"></i> Физика</button>
+                    <button type="button" class="btn-secondary student-subject-tab" data-subject="math" style="padding: 7px 14px; font-size: 0.85rem;"><i data-lucide="calculator" style="width: 15px; height: 15px;"></i> Математика</button>
+                </div>
+
+                <button type="button" class="logout-btn" title="Выйти" style="margin-left: 0; display: inline-flex; align-items: center; gap: 6px; font-size: 0.88rem;">
+                    <i data-lucide="log-out" style="width: 18px; height: 18px;"></i>
+                    <span>Выйти</span>
+                </button>
             </header>
 
-            <aside class="sidebar" id="sidebar">
-                <div class="user-profile">
-                    <div class="avatar" id="student-profile-avatar">УЧ</div>
-                    <div>
-                        <div style="font-weight: 600; font-size: 1.1rem;" id="profile-name">Ученик</div>
-                        <div style="font-size: 0.85rem; color: var(--text-muted); margin-top: 4px;" id="profile-course">...</div>
+            <main class="student-cockpit-scroll">
+                <div class="student-cockpit-container">
+                    <div style="display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;">
+                        <h1 style="margin: 0; font-size: 1.65rem;">Привет, <span id="dash-greeting-name">ученик</span> 👋</h1>
                     </div>
-                    <button class="logout-btn" title="Выйти"><i data-lucide="log-out"></i></button>
-                </div>
 
-                <!-- Переключатель предметов для ученика -->
-                <div id="student-subject-switcher" style="padding: 0 24px 16px 24px; display: none; gap: 8px; border-bottom: 1px solid var(--border); margin-bottom: 8px;">
-                    <button class="btn-secondary student-subject-tab active" data-subject="physics" style="flex: 1; padding: 6px; font-size: 0.85rem;">Физика</button>
-                    <button class="btn-secondary student-subject-tab" data-subject="math" style="flex: 1; padding: 6px; font-size: 0.85rem;">Математика</button>
-                </div>
-
-                <nav class="nav-menu">
-                    <div class="nav-item active" onclick="switchView('dashboard', this)"><i data-lucide="layout-dashboard"></i> Сводка</div>
-                    <div class="nav-item" onclick="switchView('skilltree', this)"><i data-lucide="git-merge"></i> Древо навыков</div>
-                    <div class="nav-item" onclick="switchView('tests', this)"><i data-lucide="clipboard-check"></i> Тесты</div>
-                    <div class="nav-item" onclick="switchView('archive', this)"><i data-lucide="folder-archive"></i> Архив и ДЗ</div>
-                    <div class="nav-item" onclick="switchView('flashcards', this)"><i data-lucide="layers"></i> Карточки</div>
-                </nav>
-            </aside>
-
-            <div class="main-wrapper">
-                <main class="main-content content-mode" id="main-content">
-                
-                    <div id="view-dashboard" class="view active" data-layout="content">
-                        <div class="content-container">
-                            <h1>Привет, <span id="dash-greeting-name">ученик</span> 👋</h1>
-                            
-                            <div id="course-progress-container" style="display: none; margin-bottom: 32px; background-color: var(--bg-card); padding: 20px; border-radius: 10px; border: 1px solid var(--border);">
-                                <div style="display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 12px;">
-                                    <div>
-                                        <div style="font-weight: 600; font-size: 1.1rem; color: var(--text-main);">Прогресс курса</div>
-                                        <div id="course-progress-dates" style="font-size: 0.85rem; color: var(--text-muted); margin-top: 4px;">Загрузка...</div>
-                                    </div>
-                                    <div id="course-progress-percent" style="font-size: 1.5rem; font-weight: 700; color: var(--accent);">0%</div>
-                                </div>
-                                <div style="width: 100%; height: 8px; background-color: var(--bg-main); border-radius: 4px; overflow: hidden; border: 1px solid var(--border);">
-                                    <div id="course-progress-fill" style="width: 0%; height: 100%; background: linear-gradient(90deg, var(--accent-dark), var(--accent)); transition: width 1s ease-out; box-shadow: 0 0 10px var(--accent-glow);"></div>
-                                </div>
+                    <div id="course-progress-container" style="display: none; background-color: var(--bg-card); padding: 16px 20px; border-radius: 12px; border: 1px solid var(--border);">
+                        <div style="display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 10px;">
+                            <div>
+                                <div style="font-weight: 600; font-size: 0.98rem; color: var(--text-main);">Прогресс курса</div>
+                                <div id="course-progress-dates" style="font-size: 0.82rem; color: var(--text-muted); margin-top: 2px;">Загрузка...</div>
                             </div>
-
-                            <div class="grid-2">
-                                <div class="card">
-                                    <div class="card-header"><span>Будущее занятие</span><i data-lucide="book-open"></i></div>
-                                    <div class="card-title" id="dash-topic-title">Загрузка...</div>
-                                    <div id="dash-theory-links-container" style="display: flex; flex-direction: column; gap: 12px; margin-top: 20px;">
-                                        Загрузка...
-                                    </div>
-                                </div>
-                                <div class="card">
-                                    <div class="card-header"><span>Актуальное ДЗ</span><i data-lucide="clock"></i></div>
-                                    <div id="dash-hw-links-container" style="display: flex; flex-direction: column; gap: 12px; margin-top: 20px;">
-                                        Загрузка...
-                                    </div>
-                                    <p style="margin-top: 16px; font-size: 0.9rem; color: var(--error); font-weight: 500;" id="dash-hw-deadline"></p>
-                                </div>
-                            </div>
-
-                            <div class="card" style="margin-bottom: 32px;">
-                                <div class="card-header"><span>Справочные материалы</span><i data-lucide="library"></i></div>
-                                <div id="dash-ref-links-container" style="display: flex; flex-direction: column; gap: 12px; margin-top: 16px;">
-                                    Загрузка...
-                                </div>
-                            </div>
-
-                            <div class="card" style="margin-bottom: 32px; border-color: var(--accent); background: linear-gradient(145deg, var(--bg-card) 0%, var(--accent-soft-subtle) 100%);">
-                                <div class="card-header"><span style="color: var(--accent); font-weight: 600;">Подключение к онлайн-уроку</span><i data-lucide="video" style="color: var(--accent);"></i></div>
-                                <div id="dash-lesson-link-container" style="margin-top: 16px; display: flex; align-items: center; justify-content: center;">
-                                    <span style="color: var(--text-muted); font-size: 0.9rem;">Загрузка...</span>
-                                </div>
-                            </div>
-
-                            <h2>Отправка домашнего задания</h2>
-                            <div class="content-embed-wrapper" id="dash-embed-container">
-                                <div class="form-group" style="width: 100%;">
-                                    <label style="color: var(--text-main); font-weight: 500; font-size: 1rem;">Тема задания</label>
-                                    <input type="text" id="student-hw-topic" class="form-input" maxlength="300" placeholder="Например: Законы Ньютона">
-                                </div>
-                                <div class="form-group" style="width: 100%; margin-top: 20px;">
-                                    <label style="color: var(--text-main); font-weight: 500; font-size: 1rem;">Файлы решения</label>
-                                    <div id="hw-dropzone" class="hw-dropzone">
-                                        <i data-lucide="upload-cloud" style="width: 48px; height: 48px; color: var(--text-muted); margin-bottom: 16px; display: inline-block;"></i>
-                                        <p style="margin: 0; color: var(--text-main); font-weight: 500;">Нажмите или перетащите файлы сюда</p>
-                                        <p style="margin: 8px 0 0 0; font-size: 0.85rem; color: var(--text-muted);">Изображения (сжимаются автоматически) или PDF (до 10 МБ на файл)</p>
-                                        <input type="file" id="student-hw-files" multiple style="display: none;">
-                                    </div>
-                                    <div id="hw-file-list" style="margin-top: 16px; display: flex; flex-direction: column; gap: 8px;"></div>
-                                </div>
-                                <button id="student-submit-hw" class="btn-primary" style="margin-top: 24px; width: 100%;">Отправить решение</button>
-                                <div id="student-hw-status" style="margin-top: 16px; text-align: center; font-size: 0.9rem; font-weight: 500;"></div>
-                            </div>
+                            <div id="course-progress-percent" style="font-size: 1.3rem; font-weight: 700; color: var(--accent);">0%</div>
+                        </div>
+                        <div style="width: 100%; height: 8px; background-color: var(--bg-main); border-radius: 4px; overflow: hidden; border: 1px solid var(--border);">
+                            <div id="course-progress-fill" style="width: 0%; height: 100%; background: linear-gradient(90deg, var(--accent-dark), var(--accent)); transition: width 1s ease-out; box-shadow: 0 0 10px var(--accent-glow);"></div>
                         </div>
                     </div>
 
-                    <div id="view-skilltree" class="view" data-layout="embed">
-                        <div class="embed-container" id="student-skilltree-container" style="align-items: center; justify-content: center;">
-                            <div id="skilltree-placeholder" class="placeholder-text" style="color: var(--text-muted);">
-                                <i data-lucide="git-merge" style="width: 64px; height: 64px; opacity: 0.3; margin-bottom: 20px; display: inline-block;"></i><br>
-                                Древо навыков не назначено
+                    <!-- ВЕРХНИЙ РАБОЧИЙ РЯД: Текущее занятие + Минималистичная отправка ДЗ -->
+                    <div class="cockpit-top-grid">
+                        <div class="cockpit-hero-card lesson-card">
+                            <div class="cockpit-hero-header">
+                                <div class="cockpit-hero-title" style="color: var(--accent);">
+                                    <i data-lucide="book-open" style="width: 19px; height: 19px;"></i>
+                                    <span>Текущее занятие</span>
+                                </div>
+                                <span id="dash-hw-deadline" style="font-size: 0.84rem; color: var(--error); font-weight: 600;"></span>
                             </div>
-                            <iframe id="skilltree-frame" src="" style="display: none;"></iframe>
+
+                            <div class="cockpit-lesson-topic" id="dash-topic-title">Загрузка...</div>
+
+                            <div id="dash-lesson-link-container" style="display: flex; align-items: center;">
+                                <span style="color: var(--text-muted); font-size: 0.88rem;">Загрузка...</span>
+                            </div>
+
+                            <div class="student-materials-grid" style="margin-top: auto;">
+                                <div class="student-material-col">
+                                    <div class="student-material-label">Теория</div>
+                                    <div id="dash-theory-links-container" style="display: flex; flex-direction: column; gap: 8px; font-size: 0.88rem;">Загрузка...</div>
+                                </div>
+                                <div class="student-material-col">
+                                    <div class="student-material-label">Задание (ДЗ)</div>
+                                    <div id="dash-hw-links-container" style="display: flex; flex-direction: column; gap: 8px; font-size: 0.88rem;">Загрузка...</div>
+                                </div>
+                                <div class="student-material-col">
+                                    <div class="student-material-label">Справочники</div>
+                                    <div id="dash-ref-links-container" style="display: flex; flex-direction: column; gap: 8px; font-size: 0.88rem;">Загрузка...</div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="cockpit-hero-card" id="dash-embed-container">
+                            <div class="cockpit-hero-header">
+                                <div class="cockpit-hero-title">
+                                    <i data-lucide="upload-cloud" style="width: 19px; height: 19px; color: var(--accent);"></i>
+                                    <span>Отправить домашнее задание</span>
+                                </div>
+                            </div>
+
+                            <input type="text" id="student-hw-topic" class="form-input" maxlength="300" placeholder="Тема задания (например: Законы Ньютона)">
+
+                            <div id="hw-dropzone" class="hw-dropzone compact">
+                                <i data-lucide="image-plus" style="width: 28px; height: 28px; color: var(--text-muted); margin-bottom: 6px; display: inline-block;"></i>
+                                <p style="margin: 0; color: var(--text-main); font-weight: 500; font-size: 0.9rem;">Нажмите или перетащите фото / PDF</p>
+                                <p style="margin: 4px 0 0 0; font-size: 0.78rem; color: var(--text-muted);">Фото сжимаются автоматически • до 10 МБ на файл</p>
+                                <input type="file" id="student-hw-files" multiple style="display: none;">
+                            </div>
+
+                            <div id="hw-file-list" style="display: flex; flex-direction: column; gap: 6px; max-height: 150px; overflow-y: auto;"></div>
+
+                            <button id="student-submit-hw" class="btn-primary" style="width: 100%; margin-top: auto;">Отправить решение</button>
+                            <div id="student-hw-status" style="text-align: center; font-size: 0.86rem; font-weight: 500; min-height: 18px;"></div>
                         </div>
                     </div>
 
-                    <div id="view-tests" class="view" data-layout="content">
-                        <div class="content-container">
-                            <h1>Тесты</h1>
-                            <div class="grid-2" id="dash-tests-container">
+                    <!-- НИЖНЯЯ СЕТКА ПЛИТОК (2 КОЛОНКИ, БЕЗ ВЛОЖЕННЫХ КЛИКОВ) -->
+                    <div class="cockpit-tiles-grid">
+                        <button type="button" class="cockpit-tile student-open-panel" data-panel="skilltree">
+                            <div class="cockpit-tile-icon"><i data-lucide="git-merge" style="width: 20px; height: 20px;"></i></div>
+                            <div class="cockpit-tile-body">
+                                <div class="cockpit-tile-title">
+                                    <span>Древо навыков</span>
+                                    <span id="st-tile-badge-skilltree" class="cockpit-badge">Открыть</span>
+                                </div>
+                                <div id="st-tile-meta-skilltree" class="cockpit-tile-meta">Интерактивная карта прогресса</div>
+                                <div class="cockpit-tile-sub">Открывается на весь экран</div>
+                            </div>
+                        </button>
+
+                        <button type="button" class="cockpit-tile student-open-panel" data-panel="flashcards">
+                            <div class="cockpit-tile-icon"><i data-lucide="layers" style="width: 20px; height: 20px;"></i></div>
+                            <div class="cockpit-tile-body">
+                                <div class="cockpit-tile-title">
+                                    <span>Флэш-карточки</span>
+                                    <span id="st-tile-badge-flashcards" class="cockpit-badge">Тренажёр</span>
+                                </div>
+                                <div id="st-tile-meta-flashcards" class="cockpit-tile-meta">Повторение формул и определений</div>
+                                <div class="cockpit-tile-sub">Открывается на весь экран</div>
+                            </div>
+                        </button>
+
+                        <button type="button" class="cockpit-tile student-open-panel" data-panel="tests">
+                            <div class="cockpit-tile-icon"><i data-lucide="file-check-2" style="width: 20px; height: 20px;"></i></div>
+                            <div class="cockpit-tile-body">
+                                <div class="cockpit-tile-title">
+                                    <span>Тесты</span>
+                                    <span id="st-tile-badge-tests" class="cockpit-badge">0</span>
+                                </div>
+                                <div id="st-tile-meta-tests" class="cockpit-tile-meta">Нет доступных тестов</div>
+                                <div id="st-tile-sub-tests" class="cockpit-tile-sub">Активные задания и ваши результаты</div>
+                            </div>
+                        </button>
+
+                        <button type="button" class="cockpit-tile student-open-panel" data-panel="hw">
+                            <div class="cockpit-tile-icon"><i data-lucide="clipboard-check" style="width: 20px; height: 20px;"></i></div>
+                            <div class="cockpit-tile-body">
+                                <div class="cockpit-tile-title">
+                                    <span>Архив ДЗ</span>
+                                    <span id="st-tile-badge-hw" class="cockpit-badge">0</span>
+                                </div>
+                                <div id="st-tile-meta-hw" class="cockpit-tile-meta">Пока нет проверенных ДЗ</div>
+                                <div class="cockpit-tile-sub">Задания, ваши решения и обратная связь</div>
+                            </div>
+                        </button>
+
+                        <button type="button" class="cockpit-tile student-open-panel" data-panel="topics">
+                            <div class="cockpit-tile-icon"><i data-lucide="library" style="width: 20px; height: 20px;"></i></div>
+                            <div class="cockpit-tile-body">
+                                <div class="cockpit-tile-title">
+                                    <span>Пройденные темы</span>
+                                    <span id="st-tile-badge-topics" class="cockpit-badge">0</span>
+                                </div>
+                                <div id="st-tile-meta-topics" class="cockpit-tile-meta">Пока нет пройденных тем</div>
+                                <div class="cockpit-tile-sub">Конспекты, материалы и заметки по урокам</div>
+                            </div>
+                        </button>
+
+                        <button type="button" class="cockpit-tile student-open-panel" data-panel="checkpoints">
+                            <div class="cockpit-tile-icon"><i data-lucide="flag" style="width: 20px; height: 20px;"></i></div>
+                            <div class="cockpit-tile-body">
+                                <div class="cockpit-tile-title">
+                                    <span>Контрольные точки</span>
+                                    <span id="st-tile-badge-checkpoints" class="cockpit-badge">0</span>
+                                </div>
+                                <div id="st-tile-meta-checkpoints" class="cockpit-tile-meta">Нет контрольных точек</div>
+                                <div class="cockpit-tile-sub">Срезы знаний, задания и результаты</div>
+                            </div>
+                        </button>
+                    </div>
+                </div>
+            </main>
+
+            <!-- ПОЛНОЭКРАННЫЙ ОВЕРЛЕЙ РАЗДЕЛОВ УЧЕНИКА -->
+            <div id="student-view-overlay" class="student-modal-overlay">
+                <div class="student-modal-dialog" role="dialog" aria-modal="true">
+                    <div class="student-modal-header">
+                        <div class="student-modal-identity">
+                            <span id="student-view-subject-pill" class="tag blue" style="font-size: 0.76rem; padding: 3px 10px;">Физика</span>
+                        </div>
+
+                        <div class="student-modal-tabs">
+                            <button type="button" class="student-modal-tab student-view-tab" data-panel="skilltree"><i data-lucide="git-merge" style="width: 15px; height: 15px;"></i> Древо</button>
+                            <button type="button" class="student-modal-tab student-view-tab" data-panel="flashcards"><i data-lucide="layers" style="width: 15px; height: 15px;"></i> Карточки</button>
+                            <button type="button" class="student-modal-tab student-view-tab" data-panel="tests"><i data-lucide="file-check-2" style="width: 15px; height: 15px;"></i> Тесты</button>
+                            <button type="button" class="student-modal-tab student-view-tab" data-panel="hw"><i data-lucide="clipboard-check" style="width: 15px; height: 15px;"></i> Архив ДЗ</button>
+                            <button type="button" class="student-modal-tab student-view-tab" data-panel="topics"><i data-lucide="library" style="width: 15px; height: 15px;"></i> Темы</button>
+                            <button type="button" class="student-modal-tab student-view-tab" data-panel="checkpoints"><i data-lucide="flag" style="width: 15px; height: 15px;"></i> Срезы</button>
+                        </div>
+
+                        <div class="student-modal-actions">
+                            <button type="button" id="student-view-close-btn" class="student-modal-close" title="Закрыть (Esc)">
+                                <i data-lucide="x" style="width: 18px; height: 18px;"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div id="student-view-modal-body" class="student-modal-body">
+                        <!-- Древо навыков -->
+                        <div class="student-modal-panel student-view-panel" data-panel="skilltree">
+                            <div class="embed-container" id="student-skilltree-container" style="align-items: center; justify-content: center; flex: 1; height: 100%;">
+                                <div id="skilltree-placeholder" class="placeholder-text" style="color: var(--text-muted);">
+                                    <i data-lucide="git-merge" style="width: 64px; height: 64px; opacity: 0.3; margin-bottom: 20px; display: inline-block;"></i><br>
+                                    Древо навыков не назначено
+                                </div>
+                                <iframe id="skilltree-frame" src="" style="display: none;"></iframe>
+                            </div>
+                        </div>
+
+                        <!-- Флэш-карточки -->
+                        <div class="student-modal-panel student-view-panel" data-panel="flashcards">
+                            <div class="embed-container" style="background-color: var(--bg-main); flex: 1; height: 100%;">
+                                <iframe id="student-fc-iframe" src="Flashcards.html" style="width: 100%; height: 100%; border: none; display: block;"></iframe>
+                            </div>
+                        </div>
+
+                        <!-- Тесты -->
+                        <div class="student-modal-panel student-view-panel" data-panel="tests">
+                            <h2 style="margin: 0; border: none; padding: 0;">Тесты</h2>
+                            <div class="grid-2" id="dash-tests-container" style="margin-bottom: 0;">
                                 <div class="placeholder-text" style="grid-column: span 2;">Загрузка...</div>
                             </div>
                         </div>
-                    </div>
 
-                    <div id="view-archive" class="view" data-layout="content">
-                        <div class="content-container">
-                            <h1>Архив и Материалы</h1>
-                            
-                            <div class="accordion-header" onclick="toggleAccordion(this)" style="margin-top: 0;">
-                                <span>Пройденные темы</span>
-                                <i data-lucide="chevron-down" class="accordion-icon"></i>
+                        <!-- Архив ДЗ -->
+                        <div class="student-modal-panel student-view-panel" data-panel="hw">
+                            <h2 style="margin: 0; border: none; padding: 0;">Архив домашних заданий</h2>
+                            <div class="table-responsive" style="margin-bottom: 0;">
+                                <table class="data-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Файл задания</th>
+                                            <th>Решение ученика</th>
+                                            <th>Оценка / Обратная связь</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="dash-archive-hw-container">
+                                        <tr><td colspan="3" class="placeholder-text">Загрузка...</td></tr>
+                                    </tbody>
+                                </table>
                             </div>
-                            <div class="accordion-content">
-                                <div class="table-responsive" style="margin-bottom: 0;">
-                                    <table class="data-table">
-                                        <thead>
-                                            <tr>
-                                                <th>Тема занятия</th>
-                                                <th>Материалы (PDF)</th>
-                                                <th>Инсайты / Заметки</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody id="dash-archive-topics-container">
-                                            <tr><td colspan="3" class="placeholder-text">Загрузка...</td></tr>
-                                        </tbody>
-                                    </table>
-                                </div>
-                            </div>
+                        </div>
 
-                            <div class="accordion-header" onclick="toggleAccordion(this)">
-                                <span>Контрольные точки</span>
-                                <i data-lucide="chevron-down" class="accordion-icon"></i>
+                        <!-- Пройденные темы -->
+                        <div class="student-modal-panel student-view-panel" data-panel="topics">
+                            <h2 style="margin: 0; border: none; padding: 0;">Пройденные темы</h2>
+                            <div class="table-responsive" style="margin-bottom: 0;">
+                                <table class="data-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Тема занятия</th>
+                                            <th>Материалы (PDF)</th>
+                                            <th>Инсайты / Заметки</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="dash-archive-topics-container">
+                                        <tr><td colspan="3" class="placeholder-text">Загрузка...</td></tr>
+                                    </tbody>
+                                </table>
                             </div>
-                            <div class="accordion-content">
-                                <div class="table-responsive" style="margin-bottom: 0;">
-                                    <table class="data-table">
-                                        <thead>
-                                            <tr>
-                                                <th>Название среза</th>
-                                                <th>Задание</th>
-                                                <th>Статус</th>
-                                                <th>Решение</th>
-                                                <th>Обратная связь</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody id="dash-archive-checkpoints-container">
-                                            <tr><td colspan="5" class="placeholder-text">Загрузка...</td></tr>
-                                        </tbody>
-                                    </table>
-                                </div>
-                            </div>
+                        </div>
 
-                            <div class="accordion-header" onclick="toggleAccordion(this)">
-                                <span>Домашние задания</span>
-                                <i data-lucide="chevron-down" class="accordion-icon"></i>
-                            </div>
-                            <div class="accordion-content">
-                                <div class="table-responsive" style="margin-bottom: 0;">
-                                    <table class="data-table">
-                                        <thead>
-                                            <tr>
-                                                <th>Файл задания</th>
-                                                <th>Решение ученика</th>
-                                                <th>Оценка / Обратная связь</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody id="dash-archive-hw-container">
-                                            <tr><td colspan="3" class="placeholder-text">Загрузка...</td></tr>
-                                        </tbody>
-                                    </table>
-                                </div>
+                        <!-- Контрольные точки -->
+                        <div class="student-modal-panel student-view-panel" data-panel="checkpoints">
+                            <h2 style="margin: 0; border: none; padding: 0;">Контрольные точки</h2>
+                            <div class="table-responsive" style="margin-bottom: 0;">
+                                <table class="data-table">
+                                    <thead>
+                                        <tr>
+                                            <th>Название среза</th>
+                                            <th>Задание</th>
+                                            <th>Статус</th>
+                                            <th>Решение</th>
+                                            <th>Обратная связь</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="dash-archive-checkpoints-container">
+                                        <tr><td colspan="5" class="placeholder-text">Загрузка...</td></tr>
+                                    </tbody>
+                                </table>
                             </div>
                         </div>
                     </div>
-                    
-                    <div id="view-flashcards" class="view" data-layout="embed">
-                        <div class="embed-container" style="background-color: var(--bg-main);">
-                            <iframe id="student-fc-iframe" src="Flashcards.html" style="width: 100%; height: 100%; border: none; display: block;"></iframe>
-                        </div>
-                    </div>
-
-                </main>
+                </div>
             </div>
         </div>
 
