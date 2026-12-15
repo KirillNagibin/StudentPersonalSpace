@@ -2173,12 +2173,12 @@
             document.getElementById('admin-add-personal-ref').onclick = (e) => { e.preventDefault(); createPersonalLinkRow(persRefContainer, 'pers-ref-title', 'pers-ref-url'); hasUnsavedAdminChanges = true; };
 
             let adminArchiveState = { topics: [], hw: [], pending_hw: [] };
-            let adminArchiveEditState = { topic: -1, hw: -1, pendingHw: -1 };
+            let adminArchiveEditState = { topic: -1, hw: -1, pendingHw: null };
             let adminSelectedCourseData = null;
 
             async function renderAdminStudentEditor() {
                 hasUnsavedAdminChanges = false;
-                adminArchiveEditState = { topic: -1, hw: -1, pendingHw: -1 };
+                adminArchiveEditState = { topic: -1, hw: -1, pendingHw: null };
                 document.getElementById('btn-add-arch-topic').innerText = 'Добавить';
                 document.getElementById('btn-add-arch-hw').innerText = 'Добавить';
 
@@ -2421,14 +2421,14 @@
                 list.querySelectorAll('.btn-delete-pending').forEach(btn => {
                     btn.onclick = async (e) => {
                         const id = e.target.dataset.id;
-                        const hwObj = hwArray.find(h => h.id === id);
+                        const hwObj = adminArchiveState.pending_hw.find(h => h.id === id);
                         if (hwObj && selectedStudentUid) {
                             e.target.disabled = true; e.target.textContent = "Удаление...";
                             try {
                                 await updateDoc(doc(db, 'students_progress', selectedStudentUid), { pending_hw: arrayRemove(hwObj) });
-                                e.target.closest('div').parentElement.remove();
                                 adminArchiveState.pending_hw = adminArchiveState.pending_hw.filter(h => h.id !== id);
-                                if(list.children.length === 0) list.innerHTML = '<div style="color: var(--text-muted); font-size: 0.9rem;">Нет новых работ.</div>';
+                                if (adminArchiveEditState.pendingHw === id) adminArchiveEditState.pendingHw = null;
+                                renderPendingHW(adminArchiveState.pending_hw);
                             } catch(err) { console.error(err); e.target.disabled = false; e.target.textContent = "Удалить"; }
                         }
                     };
@@ -2438,10 +2438,17 @@
                     btn.onclick = (e) => {
                         e.preventDefault();
                         const id = e.target.dataset.id;
-                        const item = hwArray.find(h => h.id === id);
-                        
+                        const item = adminArchiveState.pending_hw.find(h => h.id === id);
+                        if (!item) return;
+
+                        adminArchiveEditState.hw = -1;
+                        adminArchiveEditState.pendingHw = item.id;
+                        document.getElementById('btn-add-arch-hw').innerText = 'Добавить';
+
                         document.getElementById('arch-h-title-input').value = `ДЗ: ${item.topic}`;
+                        document.getElementById('arch-h-hwurl-input').value = '';
                         document.getElementById('arch-h-solurl-input').value = (item.file_urls || []).join('\n');
+                        document.getElementById('arch-h-feedback-input').value = '';
                         
                         const headers = document.querySelectorAll('.accordion-header span');
                         headers.forEach(h => {
@@ -2547,6 +2554,7 @@
                     document.getElementById('arch-h-solurl-input').value = item.student_hw_url || '';
                     document.getElementById('arch-h-feedback-input').value = item.feedback || '';
                     adminArchiveEditState.hw = idx;
+                    adminArchiveEditState.pendingHw = null;
                     document.getElementById('btn-add-arch-hw').innerText = 'Сохранить';
                 });
             }
@@ -2575,16 +2583,19 @@
                     adminArchiveState.hw.push({ hw_title: title, hw_url: hwUrl, student_hw_url: solUrl, feedback });
                 }
 
-                if (adminArchiveEditState.pendingHw > -1) {
-                    adminArchiveState.pending_hw.splice(adminArchiveEditState.pendingHw, 1);
-                    adminArchiveEditState.pendingHw = -1;
-                    renderAdminPendingHwList();
+                if (adminArchiveEditState.pendingHw) {
+                    const pendingIdx = adminArchiveState.pending_hw.findIndex(p => p.id === adminArchiveEditState.pendingHw);
+                    if (pendingIdx > -1) {
+                        adminArchiveState.pending_hw.splice(pendingIdx, 1);
+                        renderPendingHW(adminArchiveState.pending_hw);
+                    }
+                    adminArchiveEditState.pendingHw = null;
                 } else if (solUrl) {
                     const solUrlClean = solUrl.replace(/\s/g, '');
                     const pendingIdx = adminArchiveState.pending_hw.findIndex(p => (p.file_urls || []).join('').replace(/\s/g, '') === solUrlClean);
                     if (pendingIdx > -1) {
                         adminArchiveState.pending_hw.splice(pendingIdx, 1);
-                        renderAdminPendingHwList();
+                        renderPendingHW(adminArchiveState.pending_hw);
                     }
                 }
 
