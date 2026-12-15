@@ -471,152 +471,273 @@
                     <div class="admin-cockpit-container">
                         
                         <div id="admin-section-courses" class="admin-section">
-                            <h1>Управление курсами</h1>
-                            <div class="card" style="margin-bottom: 24px;">
-                                <div class="form-row" style="align-items: flex-end;">
-                                    <div class="form-group" style="margin-bottom: 0; flex: 1;">
-                                        <label>Выберите курс</label>
-                                        <select id="admin-course-id" class="form-select">
-                                            <option value="">-- Выберите курс --</option>
-                                        </select>
+                            <!-- ЭКРАН 1: СЕТКА КУРСОВ -->
+                            <div id="admin-courses-roster-view">
+                                <div class="roster-header-bar">
+                                    <div style="display: flex; align-items: baseline; gap: 12px;">
+                                        <h1 style="margin: 0; font-size: 1.7rem;">Курсы (шаблоны)</h1>
+                                        <span id="admin-courses-count" style="font-size: 0.9rem; color: var(--text-muted);"></span>
                                     </div>
-                                    <button id="admin-create-course-ui" class="btn-secondary" style="margin-left: 12px;">Создать новый курс</button>
+                                    <button type="button" id="admin-create-course-ui" class="btn-primary" style="padding: 10px 18px; font-size: 0.9rem;">
+                                        <i data-lucide="folder-plus" style="width: 17px; height: 17px;"></i> Новый курс
+                                    </button>
+                                </div>
+
+                                <div class="roster-toolbar">
+                                    <div class="roster-search-wrap">
+                                        <i data-lucide="search"></i>
+                                        <input type="text" id="admin-courses-search" class="form-input roster-search-input" placeholder="Поиск курса по названию или теме...">
+                                    </div>
+                                    <div class="roster-filters">
+                                        <button type="button" class="roster-filter-btn course-filter-btn active" data-filter="all">Все</button>
+                                        <button type="button" class="roster-filter-btn course-filter-btn" data-filter="physics">Физика</button>
+                                        <button type="button" class="roster-filter-btn course-filter-btn" data-filter="math">Математика</button>
+                                    </div>
+                                </div>
+
+                                <div id="admin-courses-grid" class="student-roster-grid">
+                                    <div class="placeholder-text" style="grid-column: 1 / -1;">Загрузка курсов...</div>
                                 </div>
                             </div>
 
-                            <div class="card" id="admin-course-form" style="opacity: 0.5; pointer-events: none; transition: opacity 0.3s; padding: 24px;">
-                                <h2>Редактирование контента</h2>
-
-                                <div class="form-group" style="margin-bottom: 16px;">
-                                    <label>Предмет курса (определяет цветовую тему и группировку)</label>
-                                    <select id="admin-course-subject" class="form-select" style="max-width: 340px;">
-                                        <option value="physics">Физика (синяя тема)</option>
-                                        <option value="math">Математика (зелёная тема)</option>
-                                    </select>
-                                </div>
-                                
-                                <div class="accordion-header open" onclick="toggleAccordion(this)">
-                                    <span>Сроки проведения курса</span>
-                                    <i data-lucide="chevron-down" class="accordion-icon"></i>
-                                </div>
-                                <div class="accordion-content active">
-                                    <div class="form-row">
-                                        <div class="form-group">
-                                            <label>Дата начала курса (start_date)</label>
-                                            <input type="date" id="admin-course-start" class="form-input">
-                                        </div>
-                                        <div class="form-group">
-                                            <label>Дата окончания курса (end_date)</label>
-                                            <input type="date" id="admin-course-end" class="form-input">
-                                        </div>
+                            <!-- ЭКРАН 2: КОКПИТ ВЫБРАННОГО КУРСА -->
+                            <div id="admin-course-form" style="display: none; flex-direction: column; gap: 20px;">
+                                <div class="student-editor-topbar">
+                                    <div style="display: flex; align-items: center; gap: 12px; min-width: 0; flex-wrap: wrap;">
+                                        <button type="button" id="btn-back-to-courses-roster" class="btn-secondary" style="padding: 8px 14px; font-size: 0.86rem;">
+                                            <i data-lucide="arrow-left" style="width: 16px; height: 16px;"></i> Все курсы
+                                        </button>
+                                        <div id="editor-course-name" style="font-weight: 600; font-size: 1.08rem; color: var(--text-main);">Курс</div>
+                                        <select id="admin-course-subject" class="form-select" style="width: auto; padding: 6px 12px; font-size: 0.84rem;">
+                                            <option value="physics">Физика (синяя тема)</option>
+                                            <option value="math">Математика (зелёная тема)</option>
+                                        </select>
                                     </div>
-                                    <p style="font-size: 0.85rem; color: var(--text-muted); margin: 0;">На основе этих дат у учеников будет отрисовываться шкала прогресса.</p>
-                                </div>
-
-                                <div class="accordion-header open" onclick="toggleAccordion(this)">
-                                    <span>Теория и будущее занятие</span>
-                                    <i data-lucide="chevron-down" class="accordion-icon"></i>
-                                </div>
-                                <div class="accordion-content active">
-                                    <div class="form-group">
-                                        <label>Тема будущего занятия (topic_title)</label>
-                                        <input type="text" id="admin-topic-title" class="form-input">
-                                    </div>
-                                    
-                                    <div class="form-group">
-                                        <label>Ссылка на трансляцию/урок (lesson_link)</label>
-                                        <input type="text" id="admin-lesson-link" class="form-input" placeholder="Например: ссылка на Zoom или Google Meet">
-                                    </div>
-
-                                    <div class="form-group" style="margin-bottom: 0;">
-                                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-                                            <label style="margin: 0;">Ссылки на теорию (theory_links)</label>
-                                            <button id="admin-add-theory-link" class="btn-secondary" style="padding: 6px 12px; font-size: 0.85rem;">+ Добавить ссылку</button>
-                                        </div>
-                                        <div id="admin-theory-links-container" style="display: flex; flex-direction: column; gap: 12px;"></div>
-                                    </div>
-                                </div>
-                                
-                                <div class="accordion-header" onclick="toggleAccordion(this)">
-                                    <span>Домашнее задание</span>
-                                    <i data-lucide="chevron-down" class="accordion-icon"></i>
-                                </div>
-                                <div class="accordion-content">
-                                    <div class="form-group">
-                                        <label>Дедлайн ДЗ (hw_deadline)</label>
-                                        <input type="text" id="admin-hw-deadline" class="form-input">
-                                    </div>
-                                    <div class="form-group">
-                                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-                                            <label style="margin: 0;">Файлы домашнего задания (hw_links)</label>
-                                            <button id="admin-add-hw-link" class="btn-secondary" style="padding: 6px 12px; font-size: 0.85rem;">+ Добавить файл</button>
-                                        </div>
-                                        <div id="admin-hw-links-container" style="display: flex; flex-direction: column; gap: 12px;"></div>
-                                    </div>
-                                </div>
-                                
-                                <div class="accordion-header" onclick="toggleAccordion(this)">
-                                    <span>Справочные материалы</span>
-                                    <i data-lucide="chevron-down" class="accordion-icon"></i>
-                                </div>
-                                <div class="accordion-content">
-                                    <div class="form-group" style="margin-bottom: 0;">
-                                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-                                            <label style="margin: 0;">Справочные материалы (reference_links)</label>
-                                            <button id="admin-add-ref-link" class="btn-secondary" style="padding: 6px 12px; font-size: 0.85rem;">+ Добавить справочник</button>
-                                        </div>
-                                        <div id="admin-ref-links-container" style="display: flex; flex-direction: column; gap: 12px;"></div>
+                                    <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                                        <select id="admin-course-id" class="form-select" style="width: auto; min-width: 210px; max-width: 300px; padding: 8px 12px; font-size: 0.86rem;">
+                                            <option value="">-- Выберите курс --</option>
+                                        </select>
+                                        <button id="admin-save-course" class="btn-primary" style="padding: 8px 16px; font-size: 0.86rem;">Сохранить изменения курса</button>
                                     </div>
                                 </div>
 
-                                <div class="accordion-header" onclick="toggleAccordion(this)">
-                                    <span>Внешние модули (Древо и Карточки)</span>
-                                    <i data-lucide="chevron-down" class="accordion-icon"></i>
+                                <span id="admin-save-status" style="color: var(--accent); font-size: 0.9rem; min-height: 18px; margin-top: -10px;"></span>
+
+                                <!-- 2-КОЛОНОЧНАЯ СЕТКА ПЛИТОК КУРСА -->
+                                <div class="cockpit-tiles-grid">
+                                    <button type="button" class="cockpit-tile course-open-panel" data-panel="c-lesson">
+                                        <div class="cockpit-tile-icon"><i data-lucide="book-open" style="width: 20px; height: 20px;"></i></div>
+                                        <div class="cockpit-tile-body">
+                                            <div class="cockpit-tile-title">
+                                                <span>Занятие и теория</span>
+                                                <span id="ctile-badge-lesson" class="cockpit-badge">0 файлов</span>
+                                            </div>
+                                            <div id="ctile-meta-lesson" class="cockpit-tile-meta">Тема не задана</div>
+                                            <div id="ctile-sub-lesson" class="cockpit-tile-sub">Ссылка на урок и материалы теории</div>
+                                        </div>
+                                    </button>
+
+                                    <button type="button" class="cockpit-tile course-open-panel" data-panel="c-hw">
+                                        <div class="cockpit-tile-icon"><i data-lucide="clipboard-list" style="width: 20px; height: 20px;"></i></div>
+                                        <div class="cockpit-tile-body">
+                                            <div class="cockpit-tile-title">
+                                                <span>Домашнее задание</span>
+                                                <span id="ctile-badge-hw" class="cockpit-badge">0 файлов</span>
+                                            </div>
+                                            <div id="ctile-meta-hw" class="cockpit-tile-meta">Дедлайн не указан</div>
+                                            <div id="ctile-sub-hw" class="cockpit-tile-sub">Файлы ДЗ и срок сдачи по умолчанию</div>
+                                        </div>
+                                    </button>
+
+                                    <button type="button" class="cockpit-tile course-open-panel" data-panel="c-ref">
+                                        <div class="cockpit-tile-icon"><i data-lucide="library" style="width: 20px; height: 20px;"></i></div>
+                                        <div class="cockpit-tile-body">
+                                            <div class="cockpit-tile-title">
+                                                <span>Справочные материалы</span>
+                                                <span id="ctile-badge-ref" class="cockpit-badge">0</span>
+                                            </div>
+                                            <div id="ctile-meta-ref" class="cockpit-tile-meta">Нет справочников</div>
+                                            <div id="ctile-sub-ref" class="cockpit-tile-sub">Формулы, константы и полезные файлы</div>
+                                        </div>
+                                    </button>
+
+                                    <button type="button" class="cockpit-tile course-open-panel" data-panel="c-tests">
+                                        <div class="cockpit-tile-icon"><i data-lucide="file-check-2" style="width: 20px; height: 20px;"></i></div>
+                                        <div class="cockpit-tile-body">
+                                            <div class="cockpit-tile-title">
+                                                <span>Тесты курса</span>
+                                                <span id="ctile-badge-tests" class="cockpit-badge">0</span>
+                                            </div>
+                                            <div id="ctile-meta-tests" class="cockpit-tile-meta">Нет тестов</div>
+                                            <div id="ctile-sub-tests" class="cockpit-tile-sub">Шаблон списка тестов и их статусы</div>
+                                        </div>
+                                    </button>
+
+                                    <button type="button" class="cockpit-tile course-open-panel" data-panel="c-checkpoints">
+                                        <div class="cockpit-tile-icon"><i data-lucide="flag" style="width: 20px; height: 20px;"></i></div>
+                                        <div class="cockpit-tile-body">
+                                            <div class="cockpit-tile-title">
+                                                <span>Контрольные точки</span>
+                                                <span id="ctile-badge-checkpoints" class="cockpit-badge">0</span>
+                                            </div>
+                                            <div id="ctile-meta-checkpoints" class="cockpit-tile-meta">Нет срезов</div>
+                                            <div id="ctile-sub-checkpoints" class="cockpit-tile-sub">Глобальные срезы знаний для курса</div>
+                                        </div>
+                                    </button>
+
+                                    <button type="button" class="cockpit-tile course-open-panel" data-panel="c-modules">
+                                        <div class="cockpit-tile-icon"><i data-lucide="sliders" style="width: 20px; height: 20px;"></i></div>
+                                        <div class="cockpit-tile-body">
+                                            <div class="cockpit-tile-title">
+                                                <span>Сроки, Древо и Карточки</span>
+                                                <span id="ctile-badge-modules" class="cockpit-badge">Настройки</span>
+                                            </div>
+                                            <div id="ctile-meta-modules" class="cockpit-tile-meta">Даты не заданы</div>
+                                            <div id="ctile-sub-modules" class="cockpit-tile-sub">Прогресс-бар, URL Древа и темы карточек</div>
+                                        </div>
+                                    </button>
                                 </div>
-                                <div class="accordion-content">
-                                    <div class="form-group">
-                                        <label>URL графа Древа Навыков (skill_tree_url)</label>
-                                        <input type="text" id="admin-skill-tree-url" class="form-input" placeholder="https://...">
-                                    </div>
-                                    
-                                    <div class="form-group" style="margin-bottom: 0;">
-                                        <label>Доступные темы карточек (Глобальная база)</label>
-                                        <div id="admin-course-fc-checkboxes" style="display: flex; flex-direction: column; gap: 8px; max-height: 250px; overflow-y: auto; background: var(--bg-main); padding: 16px; border: 1px solid var(--border); border-radius: 6px; margin-top: 8px;">
-                                            <span style="color: var(--text-muted); font-size: 0.9rem;">Загрузка тем...</span>
+
+                                <!-- ПОЛНОЭКРАННЫЙ ОВЕРЛЕЙ РЕДАКТОРА КУРСА -->
+                                <div id="course-panel-overlay" class="student-modal-overlay">
+                                    <div class="student-modal-dialog" role="dialog" aria-modal="true">
+                                        <div class="student-modal-header">
+                                            <div class="student-modal-identity">
+                                                <span id="course-modal-title">Курс</span>
+                                                <span id="course-modal-subject-pill" class="tag blue" style="font-size: 0.72rem; padding: 3px 9px;">Физика</span>
+                                            </div>
+
+                                            <div class="student-modal-tabs">
+                                                <button type="button" class="student-modal-tab course-modal-tab" data-panel="c-lesson"><i data-lucide="book-open" style="width: 15px; height: 15px;"></i> Занятие</button>
+                                                <button type="button" class="student-modal-tab course-modal-tab" data-panel="c-hw"><i data-lucide="clipboard-list" style="width: 15px; height: 15px;"></i> ДЗ</button>
+                                                <button type="button" class="student-modal-tab course-modal-tab" data-panel="c-ref"><i data-lucide="library" style="width: 15px; height: 15px;"></i> Справочники</button>
+                                                <button type="button" class="student-modal-tab course-modal-tab" data-panel="c-tests"><i data-lucide="file-check-2" style="width: 15px; height: 15px;"></i> Тесты</button>
+                                                <button type="button" class="student-modal-tab course-modal-tab" data-panel="c-checkpoints"><i data-lucide="flag" style="width: 15px; height: 15px;"></i> Срезы</button>
+                                                <button type="button" class="student-modal-tab course-modal-tab" data-panel="c-modules"><i data-lucide="sliders" style="width: 15px; height: 15px;"></i> Модули и сроки</button>
+                                            </div>
+
+                                            <div class="student-modal-actions">
+                                                <span id="course-modal-save-status" style="font-size: 0.82rem; color: var(--accent);"></span>
+                                                <button type="button" id="course-modal-save-btn" class="btn-primary student-modal-save-btn">
+                                                    <span class="unsaved-dot"></span>
+                                                    <span>Сохранить</span>
+                                                </button>
+                                                <button type="button" id="course-modal-close-btn" class="student-modal-close" title="Закрыть (Esc)">
+                                                    <i data-lucide="x" style="width: 18px; height: 18px;"></i>
+                                                </button>
+                                            </div>
+                                        </div>
+
+                                        <div class="student-modal-body">
+                                            <!-- ПАНЕЛЬ 1: ЗАНЯТИЕ И ТЕОРИЯ -->
+                                            <div class="student-modal-panel course-modal-panel" data-panel="c-lesson">
+                                                <h2 style="margin: 0; border: none; padding: 0;">Занятие и теория</h2>
+                                                <div class="card">
+                                                    <div class="form-group">
+                                                        <label>Тема будущего занятия (topic_title)</label>
+                                                        <input type="text" id="admin-topic-title" class="form-input">
+                                                    </div>
+                                                    <div class="form-group">
+                                                        <label>Ссылка на трансляцию/урок (lesson_link)</label>
+                                                        <input type="text" id="admin-lesson-link" class="form-input" placeholder="Например: ссылка на Zoom или Google Meet">
+                                                    </div>
+                                                    <div class="form-group" style="margin-bottom: 0;">
+                                                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+                                                            <label style="margin: 0;">Ссылки на теорию (theory_links)</label>
+                                                            <button id="admin-add-theory-link" class="btn-secondary" style="padding: 6px 12px; font-size: 0.85rem;">+ Добавить ссылку</button>
+                                                        </div>
+                                                        <div id="admin-theory-links-container" style="display: flex; flex-direction: column; gap: 12px;"></div>
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            <!-- ПАНЕЛЬ 2: ДОМАШНЕЕ ЗАДАНИЕ -->
+                                            <div class="student-modal-panel course-modal-panel" data-panel="c-hw">
+                                                <h2 style="margin: 0; border: none; padding: 0;">Домашнее задание</h2>
+                                                <div class="card">
+                                                    <div class="form-group">
+                                                        <label>Дедлайн ДЗ (hw_deadline)</label>
+                                                        <input type="text" id="admin-hw-deadline" class="form-input">
+                                                    </div>
+                                                    <div class="form-group" style="margin-bottom: 0;">
+                                                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+                                                            <label style="margin: 0;">Файлы домашнего задания (hw_links)</label>
+                                                            <button id="admin-add-hw-link" class="btn-secondary" style="padding: 6px 12px; font-size: 0.85rem;">+ Добавить файл</button>
+                                                        </div>
+                                                        <div id="admin-hw-links-container" style="display: flex; flex-direction: column; gap: 12px;"></div>
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            <!-- ПАНЕЛЬ 3: СПРАВОЧНЫЕ МАТЕРИАЛЫ -->
+                                            <div class="student-modal-panel course-modal-panel" data-panel="c-ref">
+                                                <h2 style="margin: 0; border: none; padding: 0;">Справочные материалы</h2>
+                                                <div class="card">
+                                                    <div class="form-group" style="margin-bottom: 0;">
+                                                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+                                                            <label style="margin: 0;">Справочные материалы (reference_links)</label>
+                                                            <button id="admin-add-ref-link" class="btn-secondary" style="padding: 6px 12px; font-size: 0.85rem;">+ Добавить справочник</button>
+                                                        </div>
+                                                        <div id="admin-ref-links-container" style="display: flex; flex-direction: column; gap: 12px;"></div>
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            <!-- ПАНЕЛЬ 4: ТЕСТЫ КУРСА -->
+                                            <div class="student-modal-panel course-modal-panel" data-panel="c-tests">
+                                                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+                                                    <h2 style="margin: 0; border: none; padding: 0;">Список тестов курса</h2>
+                                                    <button id="admin-add-test-link" class="btn-primary" style="padding: 6px 14px; font-size: 0.85rem;">+ Добавить тест</button>
+                                                </div>
+                                                <div class="card">
+                                                    <div id="admin-tests-links-container" style="display: flex; flex-direction: column; gap: 14px;"></div>
+                                                </div>
+                                            </div>
+
+                                            <!-- ПАНЕЛЬ 5: КОНТРОЛЬНЫЕ ТОЧКИ -->
+                                            <div class="student-modal-panel course-modal-panel" data-panel="c-checkpoints">
+                                                <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+                                                    <h2 style="margin: 0; border: none; padding: 0;">Контрольные точки курса</h2>
+                                                    <button id="admin-add-course-checkpoint" class="btn-primary" style="padding: 6px 14px; font-size: 0.85rem;">+ Добавить срез</button>
+                                                </div>
+                                                <div class="card">
+                                                    <div id="admin-course-checkpoints-container" style="display: flex; flex-direction: column; gap: 14px;"></div>
+                                                </div>
+                                            </div>
+
+                                            <!-- ПАНЕЛЬ 6: СРОКИ, ДРЕВО И КАРТОЧКИ -->
+                                            <div class="student-modal-panel course-modal-panel" data-panel="c-modules">
+                                                <h2 style="margin: 0; border: none; padding: 0;">Сроки, Древо навыков и Карточки</h2>
+                                                <div class="card">
+                                                    <h4 style="margin: 0 0 12px 0; color: var(--text-main);">Сроки проведения курса</h4>
+                                                    <div class="form-row">
+                                                        <div class="form-group" style="margin-bottom: 0;">
+                                                            <label>Дата начала курса (start_date)</label>
+                                                            <input type="date" id="admin-course-start" class="form-input">
+                                                        </div>
+                                                        <div class="form-group" style="margin-bottom: 0;">
+                                                            <label>Дата окончания курса (end_date)</label>
+                                                            <input type="date" id="admin-course-end" class="form-input">
+                                                        </div>
+                                                    </div>
+                                                </div>
+
+                                                <div class="card">
+                                                    <div class="form-group">
+                                                        <label>URL графа Древа Навыков (skill_tree_url)</label>
+                                                        <input type="text" id="admin-skill-tree-url" class="form-input" placeholder="https://...">
+                                                    </div>
+                                                    <div class="form-group" style="margin-bottom: 0;">
+                                                        <label>Доступные темы карточек (Глобальная база)</label>
+                                                        <div id="admin-course-fc-checkboxes" style="display: flex; flex-direction: column; gap: 8px; max-height: 40vh; overflow-y: auto; background: var(--bg-main); padding: 14px; border: 1px solid var(--border); border-radius: 8px; margin-top: 8px;">
+                                                            <span style="color: var(--text-muted); font-size: 0.9rem;">Загрузка тем...</span>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </div>
                                         </div>
                                     </div>
                                 </div>
-
-                                <div class="accordion-header" onclick="toggleAccordion(this)">
-                                    <span>Список тестов</span>
-                                    <i data-lucide="chevron-down" class="accordion-icon"></i>
-                                </div>
-                                <div class="accordion-content">
-                                    <div class="form-group" style="margin-bottom: 0;">
-                                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-                                            <label style="margin: 0;">Список тестов (tests_list)</label>
-                                            <button id="admin-add-test-link" class="btn-secondary" style="padding: 6px 12px; font-size: 0.85rem;">+ Добавить тест</button>
-                                        </div>
-                                        <div id="admin-tests-links-container" style="display: flex; flex-direction: column; gap: 16px;"></div>
-                                    </div>
-                                </div>
-
-                                <div class="accordion-header" onclick="toggleAccordion(this)">
-                                    <span>Контрольные точки (Глобальные)</span>
-                                    <i data-lucide="chevron-down" class="accordion-icon"></i>
-                                </div>
-                                <div class="accordion-content">
-                                    <div class="form-group" style="margin-bottom: 0;">
-                                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-                                            <label style="margin: 0;">Список контрольных точек (checkpoints_list)</label>
-                                            <button id="admin-add-course-checkpoint" class="btn-secondary" style="padding: 6px 12px; font-size: 0.85rem;">+ Добавить срез</button>
-                                        </div>
-                                        <div id="admin-course-checkpoints-container" style="display: flex; flex-direction: column; gap: 16px;"></div>
-                                    </div>
-                                </div>
-
-                                <button id="admin-save-course" class="btn-primary" style="margin-top: 24px;">Сохранить изменения курса</button>
-                                <span id="admin-save-status" style="margin-left: 16px; color: var(--accent); font-size: 0.9rem;"></span>
                             </div>
                         </div>
 
@@ -646,18 +767,24 @@
 
                                 <div class="card fc-panel">
                                     <div style="padding: 14px 16px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;">
-                                        <div style="display: flex; align-items: center; gap: 10px; flex: 1; min-width: 220px;">
+                                        <div style="display: flex; align-items: center; gap: 10px; flex: 1; min-width: 220px; flex-wrap: wrap;">
                                             <h3 style="margin: 0; font-size: 1.08rem; color: var(--accent);" id="admin-fc-current-topic-title">Выберите тему</h3>
-                                            <input type="text" id="admin-fc-edit-topic-title" class="form-input" style="display: none; padding: 6px 10px; font-size: 0.95rem; font-weight: 600; max-width: 320px;" placeholder="Название темы">
+                                            <input type="text" id="admin-fc-edit-topic-title" class="form-input" style="display: none; padding: 6px 10px; font-size: 0.95rem; font-weight: 600; max-width: 280px;" placeholder="Название темы">
                                             <select id="admin-fc-edit-topic-subject" class="form-select" style="display: none; width: auto; padding: 6px 10px; font-size: 0.85rem;">
                                                 <option value="physics">Физика</option>
                                                 <option value="math">Математика</option>
                                             </select>
+                                            <span id="admin-fc-cards-count" style="display: none; font-size: 0.82rem; color: var(--text-muted);"></span>
                                         </div>
-                                        <div style="display: flex; gap: 8px;">
-                                            <button id="admin-fc-import-json" class="btn-secondary" style="padding: 6px 10px; font-size: 0.85rem; display: none; border-color: var(--accent); color: var(--accent);"><i data-lucide="file-json" style="width: 14px; height: 14px;"></i> Импорт JSON</button>
-                                            <button id="admin-fc-add-card" class="btn-secondary" style="padding: 6px 10px; font-size: 0.85rem; display: none;"><i data-lucide="plus" style="width: 14px; height: 14px;"></i> Карточка</button>
+                                        <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                                            <button id="admin-fc-export-json" class="btn-secondary" style="padding: 6px 10px; font-size: 0.82rem; display: none;"><i data-lucide="copy" style="width: 14px; height: 14px;"></i> Экспорт JSON</button>
+                                            <button id="admin-fc-import-json" class="btn-secondary" style="padding: 6px 10px; font-size: 0.82rem; display: none; border-color: var(--accent); color: var(--accent);"><i data-lucide="file-json" style="width: 14px; height: 14px;"></i> Импорт JSON</button>
+                                            <button id="admin-fc-add-card" class="btn-primary" style="padding: 6px 12px; font-size: 0.82rem; display: none;"><i data-lucide="plus" style="width: 14px; height: 14px;"></i> Карточка</button>
                                         </div>
+                                    </div>
+
+                                    <div id="admin-fc-card-search-bar" style="display: none; padding: 10px 18px; border-bottom: 1px solid var(--border); background: rgba(0,0,0,0.12);">
+                                        <input type="text" id="admin-fc-card-search" class="form-input" placeholder="Поиск по вопросу или ответу внутри темы..." style="padding: 7px 12px; font-size: 0.85rem;">
                                     </div>
                                     
                                     <div id="admin-fc-cards-list" style="overflow-y: auto; flex: 1; padding: 18px; display: flex; flex-direction: column; gap: 14px;">

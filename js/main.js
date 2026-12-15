@@ -54,9 +54,11 @@ function setupAdminLogic() {
     const stickyBar = document.getElementById('admin-sticky-save-bar');
     const stickyBtn = document.getElementById('admin-sticky-save-btn');
     const modalSaveBtn = document.getElementById('student-modal-save-btn');
+    const courseModalSaveBtn = document.getElementById('course-modal-save-btn');
     state.onUnsavedAdminChange = (hasUnsaved) => {
         if (stickyBar) stickyBar.classList.toggle('visible', hasUnsaved);
         if (modalSaveBtn) modalSaveBtn.classList.toggle('has-unsaved', hasUnsaved);
+        if (courseModalSaveBtn) courseModalSaveBtn.classList.toggle('has-unsaved', hasUnsaved);
     };
     if (stickyBtn) {
         stickyBtn.onclick = async () => {
@@ -248,7 +250,11 @@ onAuthStateChanged(auth, async (user) => {
         if (stOverlay) stOverlay.classList.remove('open');
         const admOverlay = document.getElementById('student-panel-overlay');
         if (admOverlay) admOverlay.classList.remove('open');
+        const courseOverlay = document.getElementById('course-panel-overlay');
+        if (courseOverlay) courseOverlay.classList.remove('open');
         const createStudentModal = document.getElementById('create-student-modal');
         if (createStudentModal) createStudentModal.classList.remove('active');
+        const createCourseModal = document.getElementById('course-create-modal');
+        if (createCourseModal) createCourseModal.classList.remove('active');
     }
 });

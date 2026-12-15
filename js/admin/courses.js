@@ -3,6 +3,169 @@ import { state } from '../state.js';
 import { escapeHtml, inferCourseSubject, applySubjectTheme } from '../ui.js';
 import { renderCourseFcCheckboxes, isAdminFlashcardsLoaded } from './flashcards.js';
 
+let coursesRosterData = [];
+let courseRosterFilter = 'all';
+let courseRosterSearch = '';
+
+function countFilledLinks(containerId, urlCls) {
+    const container = document.getElementById(containerId);
+    if (!container) return 0;
+    let count = 0;
+    container.querySelectorAll(urlCls).forEach(el => { if (el.value.trim()) count++; });
+    return count;
+}
+
+function updateCourseCockpitSummaries() {
+    const topicTitle = document.getElementById('admin-topic-title')?.value.trim() || '';
+    const lessonLink = document.getElementById('admin-lesson-link')?.value.trim() || '';
+    const hwDeadline = document.getElementById('admin-hw-deadline')?.value.trim() || '';
+    const startDate = document.getElementById('admin-course-start')?.value || '';
+    const endDate = document.getElementById('admin-course-end')?.value || '';
+    const skillTree = document.getElementById('admin-skill-tree-url')?.value.trim() || '';
+
+    const theoryCount = countFilledLinks('admin-theory-links-container', '.theory-link-url');
+    const hwCount = countFilledLinks('admin-hw-links-container', '.hw-link-url');
+    const refCount = countFilledLinks('admin-ref-links-container', '.ref-link-url');
+
+    const testRows = document.querySelectorAll('#admin-tests-links-container .test-link-row');
+    let testsTotal = 0, testsActive = 0;
+    testRows.forEach(r => {
+        if (r.querySelector('.test-title')?.value.trim()) {
+            testsTotal++;
+            if (r.querySelector('.test-status')?.value === 'active') testsActive++;
+        }
+    });
+
+    const cpRows = document.querySelectorAll('#admin-course-checkpoints-container .course-cp-row');
+    let cpsTotal = 0, cpsActive = 0, cpsDone = 0;
+    cpRows.forEach(r => {
+        if (r.querySelector('.cp-title')?.value.trim()) {
+            cpsTotal++;
+            const st = r.querySelector('.cp-status')?.value;
+            if (st === 'yellow') cpsActive++;
+            else if (st === 'green') cpsDone++;
+        }
+    });
+
+    const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+
+    setTxt('ctile-badge-lesson', `${theoryCount} файлов`);
+    setTxt('ctile-meta-lesson', topicTitle || 'Тема занятия не задана');
+    setTxt('ctile-sub-lesson', lessonLink ? 'Ссылка на урок подключена' : 'Ссылка на урок не задана');
+
+    setTxt('ctile-badge-hw', `${hwCount} файлов`);
+    setTxt('ctile-meta-hw', hwDeadline ? `Дедлайн: ${hwDeadline}` : 'Дедлайн не указан');
+    setTxt('ctile-sub-hw', hwCount > 0 ? `Прикреплено файлов ДЗ: ${hwCount}` : 'Файлы ДЗ и срок сдачи по умолчанию');
+
+    setTxt('ctile-badge-ref', String(refCount));
+    setTxt('ctile-meta-ref', refCount > 0 ? `Справочных материалов: ${refCount}` : 'Нет справочников');
+
+    setTxt('ctile-badge-tests', String(testsTotal));
+    setTxt('ctile-meta-tests', testsTotal > 0 ? `Активных: ${testsActive} • Всего: ${testsTotal}` : 'Нет тестов в курсе');
+
+    setTxt('ctile-badge-checkpoints', String(cpsTotal));
+    setTxt('ctile-meta-checkpoints', cpsTotal > 0 ? `Активных: ${cpsActive} • Завершено: ${cpsDone}` : 'Нет контрольных точек');
+
+    setTxt('ctile-badge-modules', skillTree ? 'Древо ✓' : 'Настройки');
+    setTxt('ctile-meta-modules', (startDate && endDate) ? `Сроки: ${startDate} — ${endDate}` : 'Даты курса не заданы');
+    setTxt('ctile-sub-modules', skillTree ? 'Древо навыков назначено • Карточки' : 'Древо не задано • Карточки');
+}
+
+function renderCoursesRoster() {
+    const grid = document.getElementById('admin-courses-grid');
+    const countEl = document.getElementById('admin-courses-count');
+    if (!grid) return;
+
+    const q = courseRosterSearch.trim().toLowerCase();
+    const filtered = coursesRosterData.filter(({ id, subject, data }) => {
+        if (courseRosterFilter !== 'all' && subject !== courseRosterFilter) return false;
+        if (q) {
+            const hay = `${id} ${data?.topic_title || ''}`.toLowerCase();
+            if (!hay.includes(q)) return false;
+        }
+        return true;
+    });
+
+    if (countEl) {
+        countEl.textContent = filtered.length === coursesRosterData.length
+            ? `Всего: ${coursesRosterData.length}`
+            : `Показано: ${filtered.length} из ${coursesRosterData.length}`;
+    }
+
+    grid.innerHTML = '';
+    if (filtered.length === 0) {
+        grid.innerHTML = '<div class="placeholder-text" style="grid-column: 1 / -1;">Курсы по заданному фильтру не найдены.</div>';
+        return;
+    }
+
+    filtered.forEach(({ id, subject, data }) => {
+        const isMath = subject === 'math';
+        const card = document.createElement('button');
+        card.type = 'button';
+        card.className = `roster-card ${isMath ? 'subj-math' : 'subj-physics'}`;
+
+        const topicText = data?.topic_title ? `Тема: ${data.topic_title}` : 'Тема не задана';
+        const testsCount = Array.isArray(data?.tests_list) ? data.tests_list.length : 0;
+        const cpsCount = Array.isArray(data?.checkpoints_list) ? data.checkpoints_list.length : 0;
+        const datesTag = (data?.start_date && data?.end_date)
+            ? `<span class="tag gray" style="padding: 2px 8px; font-size: 0.72rem;">${escapeHtml(data.start_date)} — ${escapeHtml(data.end_date)}</span>`
+            : '';
+
+        card.innerHTML = `
+            <div class="roster-card-top">
+                <div class="roster-avatar">${isMath ? 'М' : 'Ф'}</div>
+                <div style="flex: 1; min-width: 0;">
+                    <div class="roster-name">${escapeHtml(id)}</div>
+                    <div class="roster-courses-text">${escapeHtml(topicText)}</div>
+                </div>
+            </div>
+            <div class="roster-card-tags">
+                <span class="tag ${isMath ? 'green' : 'blue'}" style="padding: 2px 8px; font-size: 0.72rem;">${isMath ? 'Математика' : 'Физика'}</span>
+                <span class="tag gray" style="padding: 2px 8px; font-size: 0.72rem;">Тестов: ${testsCount} • Срезов: ${cpsCount}</span>
+                ${datesTag}
+            </div>
+        `;
+        card.onclick = async () => {
+            const adminCourseSelect = document.getElementById('admin-course-id');
+            if (adminCourseSelect) adminCourseSelect.value = id;
+            await loadCourseData(id);
+        };
+        grid.appendChild(card);
+    });
+}
+
+function openCoursePanel(panelName) {
+    const overlay = document.getElementById('course-panel-overlay');
+    if (!overlay || !panelName) return;
+
+    const titleEl = document.getElementById('course-modal-title');
+    const subjPill = document.getElementById('course-modal-subject-pill');
+    const isMath = document.getElementById('admin-course-subject')?.value === 'math';
+    if (titleEl) titleEl.textContent = state.activeAdminCourseId || 'Курс';
+    if (subjPill) {
+        subjPill.textContent = isMath ? 'Математика' : 'Физика';
+        subjPill.className = `tag ${isMath ? 'green' : 'blue'}`;
+        subjPill.style.cssText = 'font-size: 0.72rem; padding: 3px 9px;';
+    }
+
+    overlay.querySelectorAll('.course-modal-tab').forEach(tab => {
+        tab.classList.toggle('active', tab.dataset.panel === panelName);
+    });
+    overlay.querySelectorAll('.course-modal-panel').forEach(panel => {
+        panel.classList.toggle('active', panel.dataset.panel === panelName);
+    });
+    overlay.classList.add('open');
+    const body = overlay.querySelector('.student-modal-body');
+    if (body) body.scrollTop = 0;
+    if (window.lucide) window.lucide.createIcons({ root: overlay });
+}
+
+function closeCoursePanel() {
+    const overlay = document.getElementById('course-panel-overlay');
+    if (overlay) overlay.classList.remove('open');
+    updateCourseCockpitSummaries();
+}
+
 function createTheoryLinkRow(title = '', url = '') {
     const row = document.createElement('div');
     row.className = 'form-row theory-link-row';
@@ -162,18 +325,24 @@ export async function fetchCoursesForSelects() {
         const prevCourseId = courseIdSelect ? courseIdSelect.value : '';
 
         const nextMeta = {};
+        const nextRoster = [];
         coursesSnap.forEach(c => {
             if (c.id !== '_global_flashcards_') {
                 const data = c.data();
-                nextMeta[c.id] = { subject: inferCourseSubject(c.id, data.subject) };
+                const subject = inferCourseSubject(c.id, data.subject);
+                nextMeta[c.id] = { subject };
+                nextRoster.push({ id: c.id, subject, data });
             }
         });
+        nextRoster.sort((a, b) => a.id.localeCompare(b.id, 'ru'));
         state.coursesMeta = nextMeta;
+        coursesRosterData = nextRoster;
 
         renderCourseSelectOptions(physSelect, 'physics', prevPhys, false, '-- Выберите курс Физики --');
         renderCourseSelectOptions(mathSelect, 'math', prevMath, false, '-- Выберите курс Математики --');
         renderCourseSelectOptions(changeCourseSelect, state.adminCurrentSubject, prevChange, false, '-- Выберите новый курс --');
         renderCourseSelectOptions(courseIdSelect, null, prevCourseId, true, '-- Выберите курс --');
+        renderCoursesRoster();
     } catch (e) {
         console.error(e);
     }
@@ -182,12 +351,15 @@ export async function fetchCoursesForSelects() {
 export async function loadCourseData(targetCourseId) {
     const adminCourseSelect = document.getElementById('admin-course-id');
     const courseForm = document.getElementById('admin-course-form');
+    const rosterView = document.getElementById('admin-courses-roster-view');
     const courseId = (targetCourseId !== undefined ? targetCourseId : adminCourseSelect.value).trim();
+    closeCoursePanel();
     if (!courseId) {
         state.activeAdminCourseId = '';
         state.hasUnsavedAdminChanges = false;
-        courseForm.style.opacity = '0.5';
-        courseForm.style.pointerEvents = 'none';
+        if (courseForm) courseForm.style.display = 'none';
+        if (rosterView) rosterView.style.display = 'block';
+        renderCoursesRoster();
         return;
     }
 
@@ -257,8 +429,12 @@ export async function loadCourseData(targetCourseId) {
 
         state.activeAdminCourseId = courseId;
         state.hasUnsavedAdminChanges = false;
-        courseForm.style.opacity = '1';
-        courseForm.style.pointerEvents = 'auto';
+        const editorNameEl = document.getElementById('editor-course-name');
+        if (editorNameEl) editorNameEl.textContent = courseId;
+        if (rosterView) rosterView.style.display = 'none';
+        if (courseForm) courseForm.style.display = 'flex';
+        updateCourseCockpitSummaries();
+        if (window.lucide && courseForm) window.lucide.createIcons({ root: courseForm });
     } catch (error) {
         console.error("Ошибка чтения курса:", error);
     }
@@ -338,6 +514,7 @@ export async function saveCurrentAdminCourse(explicitCourseId) {
         await setDoc(doc(db, 'courses', courseId), courseData, { merge: true });
         statusMsg.textContent = "Успешно сохранено!";
         await fetchCoursesForSelects();
+        updateCourseCockpitSummaries();
         setTimeout(() => { statusMsg.textContent = ""; }, 3000);
         state.hasUnsavedAdminChanges = false;
     } catch (error) {
@@ -361,6 +538,91 @@ export function setupAdminCourses() {
         state.adminCourseSubject = subject;
         applySubjectTheme(subject);
         state.hasUnsavedAdminChanges = true;
+    });
+
+    document.getElementById('btn-back-to-courses-roster').onclick = async (e) => {
+        e.preventDefault();
+        if (state.hasUnsavedAdminChanges && state.activeAdminCourseId) {
+            await saveCurrentAdminCourse(state.activeAdminCourseId);
+        }
+        const sel = document.getElementById('admin-course-id');
+        if (sel) sel.value = '';
+        await loadCourseData('');
+    };
+
+    const courseSearchEl = document.getElementById('admin-courses-search');
+    if (courseSearchEl) {
+        courseSearchEl.addEventListener('input', (e) => {
+            courseRosterSearch = e.target.value || '';
+            renderCoursesRoster();
+        });
+    }
+    document.querySelectorAll('.course-filter-btn').forEach(btn => {
+        btn.onclick = (e) => {
+            e.preventDefault();
+            courseRosterFilter = btn.dataset.filter || 'all';
+            document.querySelectorAll('.course-filter-btn').forEach(b => b.classList.toggle('active', b === btn));
+            renderCoursesRoster();
+        };
+    });
+
+    document.querySelectorAll('.course-open-panel').forEach(tile => {
+        tile.onclick = (e) => {
+            e.preventDefault();
+            openCoursePanel(tile.dataset.panel);
+        };
+    });
+
+    const courseOverlay = document.getElementById('course-panel-overlay');
+    if (courseOverlay) {
+        courseOverlay.querySelectorAll('.course-modal-tab').forEach(tab => {
+            tab.onclick = (e) => {
+                e.preventDefault();
+                openCoursePanel(tab.dataset.panel);
+            };
+        });
+        courseOverlay.addEventListener('click', (e) => {
+            if (e.target === courseOverlay) closeCoursePanel();
+        });
+    }
+
+    document.getElementById('course-modal-close-btn').onclick = (e) => {
+        e.preventDefault();
+        closeCoursePanel();
+    };
+
+    document.getElementById('course-modal-save-btn').onclick = async (e) => {
+        e.preventDefault();
+        const btn = document.getElementById('course-modal-save-btn');
+        const statusEl = document.getElementById('course-modal-save-status');
+        btn.disabled = true;
+        try {
+            await saveCurrentAdminCourse();
+            if (statusEl) {
+                statusEl.textContent = 'Сохранено!';
+                setTimeout(() => { statusEl.textContent = ''; }, 2500);
+            }
+        } finally {
+            btn.disabled = false;
+        }
+    };
+
+    const courseCreateModal = document.getElementById('course-create-modal');
+    if (courseCreateModal) {
+        courseCreateModal.addEventListener('click', (e) => {
+            if (e.target === courseCreateModal) courseCreateModal.classList.remove('active');
+        });
+    }
+
+    document.addEventListener('keydown', (e) => {
+        if (e.key !== 'Escape') return;
+        if (courseCreateModal && courseCreateModal.classList.contains('active')) {
+            courseCreateModal.classList.remove('active');
+            return;
+        }
+        if (courseOverlay && courseOverlay.classList.contains('open')) {
+            closeCoursePanel();
+        }
     });
 
     document.getElementById('admin-create-course-ui').onclick = () => {

@@ -99,7 +99,24 @@ export function setupAdminFlashcards() {
         notifyFcListeners();
     }
 
+    function updateFcFilterCounts() {
+        const allKeys = Object.keys(adminFcState);
+        let physCount = 0;
+        let mathCount = 0;
+        allKeys.forEach(k => {
+            if (adminFcState[k]?.subject === 'math') mathCount++;
+            else physCount++;
+        });
+        document.querySelectorAll('#admin-section-flashcards .fc-filter-btn').forEach(btn => {
+            const f = btn.dataset.filter;
+            if (f === 'all') btn.textContent = `Все (${allKeys.length})`;
+            else if (f === 'physics') btn.textContent = `Физика (${physCount})`;
+            else if (f === 'math') btn.textContent = `Математика (${mathCount})`;
+        });
+    }
+
     function renderFcTopics() {
+        updateFcFilterCounts();
         topicsListEl.innerHTML = '';
         const filter = state.adminFcFilter || 'all';
         const searchQuery = (document.getElementById('admin-fc-topic-search')?.value || '').trim().toLowerCase();
@@ -120,21 +137,25 @@ export function setupAdminFlashcards() {
         keys.forEach(key => {
             const topic = adminFcState[key];
             const topicSubj = topic.subject === 'math' ? 'math' : 'physics';
+            const subjColor = topicSubj === 'math' ? '#4CAF50' : '#2196F3';
             const badge = topicSubj === 'math'
                 ? '<span class="tag green" style="padding: 1px 6px; font-size: 0.7rem; margin-left: 6px;">Матем</span>'
                 : '<span class="tag blue" style="padding: 1px 6px; font-size: 0.7rem; margin-left: 6px;">Физика</span>';
+            const isActive = activeFcTopic === key;
             const div = document.createElement('div');
-            div.style.cssText = `padding: 12px 16px; border-bottom: 1px solid var(--border); cursor: pointer; display: flex; justify-content: space-between; align-items: center; transition: background 0.2s; background: ${activeFcTopic === key ? 'var(--bg-hover)' : 'transparent'}; border-left: ${activeFcTopic === key ? '3px solid var(--accent)' : '3px solid transparent'}`;
+            div.style.cssText = `padding: 12px 16px; border-bottom: 1px solid var(--border); cursor: pointer; display: flex; justify-content: space-between; align-items: center; transition: background 0.2s; background: ${isActive ? 'var(--bg-hover)' : 'transparent'}; border-left: 3px solid ${isActive ? subjColor : 'rgba(255,255,255,0.08)'}`;
             div.innerHTML = `
-                <div>
-                    <div style="font-weight: 500; color: var(--text-main);">${escapeHtml(topic.title)}${badge}</div>
-                    <div style="font-size: 0.8rem; color: var(--text-muted);">ID: ${escapeHtml(key)} | Карточек: ${topic.cards ? topic.cards.length : 0}</div>
+                <div style="min-width: 0; flex: 1; padding-right: 8px;">
+                    <div style="font-weight: 500; color: var(--text-main); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${escapeHtml(topic.title)}${badge}</div>
+                    <div style="font-size: 0.78rem; color: var(--text-muted); margin-top: 2px;">ID: ${escapeHtml(key)} • Карточек: ${topic.cards ? topic.cards.length : 0}</div>
                 </div>
-                <button class="btn-secondary del-topic-btn" data-key="${escapeHtml(key)}" style="padding: 4px; color: var(--error); border: none;" title="Удалить тему"><i data-lucide="trash-2" style="width: 16px;"></i></button>
+                <button class="btn-secondary del-topic-btn" data-key="${escapeHtml(key)}" style="padding: 4px; color: var(--error); border: none; flex-shrink: 0;" title="Удалить тему"><i data-lucide="trash-2" style="width: 16px;"></i></button>
             `;
             div.onclick = (e) => {
                 if (e.target.closest('.del-topic-btn')) return;
                 activeFcTopic = key;
+                const cardSearch = document.getElementById('admin-fc-card-search');
+                if (cardSearch) cardSearch.value = '';
                 renderFcTopics();
                 renderFcCards();
             };
@@ -172,11 +193,19 @@ export function setupAdminFlashcards() {
         const titleEl = document.getElementById('admin-fc-current-topic-title');
         const titleInput = document.getElementById('admin-fc-edit-topic-title');
         const subjSelect = document.getElementById('admin-fc-edit-topic-subject');
+        const countEl = document.getElementById('admin-fc-cards-count');
+        const exportBtn = document.getElementById('admin-fc-export-json');
+        const cardSearchBar = document.getElementById('admin-fc-card-search-bar');
+        const cardSearchInput = document.getElementById('admin-fc-card-search');
+
         if (!activeFcTopic || !adminFcState[activeFcTopic]) {
             titleEl.style.display = 'block';
             titleEl.textContent = 'Выберите тему';
             if (titleInput) titleInput.style.display = 'none';
             if (subjSelect) subjSelect.style.display = 'none';
+            if (countEl) countEl.style.display = 'none';
+            if (exportBtn) exportBtn.style.display = 'none';
+            if (cardSearchBar) cardSearchBar.style.display = 'none';
             document.getElementById('admin-fc-add-card').style.display = 'none';
             document.getElementById('admin-fc-import-json').style.display = 'none';
             cardsListEl.innerHTML = '<div class="placeholder-text">Выберите тему слева, чтобы увидеть или добавить карточки</div>';
@@ -184,6 +213,7 @@ export function setupAdminFlashcards() {
         }
 
         const topic = adminFcState[activeFcTopic];
+        const allCards = topic.cards || [];
         titleEl.style.display = 'none';
         if (titleInput) {
             titleInput.style.display = 'inline-block';
@@ -203,21 +233,40 @@ export function setupAdminFlashcards() {
                 renderFcTopics();
             };
         }
+        if (countEl) {
+            countEl.style.display = 'inline';
+            countEl.textContent = `Карточек: ${allCards.length}`;
+        }
+        if (exportBtn) exportBtn.style.display = 'inline-flex';
+        if (cardSearchBar) cardSearchBar.style.display = allCards.length > 0 ? 'block' : 'none';
         document.getElementById('admin-fc-add-card').style.display = 'inline-flex';
         document.getElementById('admin-fc-import-json').style.display = 'inline-flex';
 
-        if (!topic.cards || topic.cards.length === 0) {
-            cardsListEl.innerHTML = '<div class="placeholder-text">В этой теме пока нет карточек</div>';
+        if (allCards.length === 0) {
+            cardsListEl.innerHTML = '<div class="placeholder-text">В этой теме пока нет карточек. Нажмите «+ Карточка» или «Импорт JSON».</div>';
             return;
         }
 
-        topic.cards.forEach((card, index) => {
+        const cardQuery = (cardSearchInput?.value || '').trim().toLowerCase();
+        const indexedCards = allCards
+            .map((card, index) => ({ card, index }))
+            .filter(({ card }) => {
+                if (!cardQuery) return true;
+                return `${card.q || ''} ${card.a || ''}`.toLowerCase().includes(cardQuery);
+            });
+
+        if (indexedCards.length === 0) {
+            cardsListEl.innerHTML = '<div class="placeholder-text">Карточки по запросу не найдены.</div>';
+            return;
+        }
+
+        indexedCards.forEach(({ card, index }) => {
             const cardDiv = document.createElement('div');
             cardDiv.style.cssText = 'background: var(--bg-main); border: 1px solid var(--border); border-radius: 8px; padding: 14px; position: relative;';
             cardDiv.innerHTML = `
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
                     <span style="font-weight: 600; color: var(--accent); font-size: 0.86rem;">Карточка #${index + 1}</span>
-                    <button class="btn-secondary del-card-btn" data-index="${index}" style="padding: 3px 8px; font-size: 0.78rem; color: var(--error); border-color: var(--border);">Удалить</button>
+                    <button class="btn-secondary del-card-btn" data-index="${index}" style="padding: 3px 9px; font-size: 0.78rem; color: var(--error); border-color: var(--border);">Удалить</button>
                 </div>
                 <div class="fc-card-qa-grid">
                     <div class="form-group" style="margin-bottom: 0;">
@@ -239,11 +288,29 @@ export function setupAdminFlashcards() {
             qInput.oninput = (e) => { topic.cards[index].q = e.target.value; state.hasUnsavedAdminChanges = true; };
             aInput.oninput = (e) => { topic.cards[index].a = e.target.value; state.hasUnsavedAdminChanges = true; };
 
-            cardDiv.querySelector('.del-card-btn').onclick = () => {
-                topic.cards.splice(index, 1);
-                state.hasUnsavedAdminChanges = true;
-                renderFcCards();
-                renderFcTopics();
+            const delBtn = cardDiv.querySelector('.del-card-btn');
+            delBtn.onclick = () => {
+                if (delBtn.dataset.confirm === 'true') {
+                    topic.cards.splice(index, 1);
+                    state.hasUnsavedAdminChanges = true;
+                    renderFcCards();
+                    renderFcTopics();
+                } else {
+                    delBtn.dataset.confirm = 'true';
+                    delBtn.textContent = 'Точно?';
+                    delBtn.style.backgroundColor = 'var(--error)';
+                    delBtn.style.color = '#fff';
+                    delBtn.style.borderColor = 'var(--error)';
+                    setTimeout(() => {
+                        if (delBtn && delBtn.isConnected) {
+                            delBtn.dataset.confirm = 'false';
+                            delBtn.textContent = 'Удалить';
+                            delBtn.style.backgroundColor = '';
+                            delBtn.style.color = 'var(--error)';
+                            delBtn.style.borderColor = 'var(--border)';
+                        }
+                    }, 3000);
+                }
             };
             cardsListEl.appendChild(cardDiv);
         });
@@ -263,6 +330,52 @@ export function setupAdminFlashcards() {
     if (fcSearchInput) {
         fcSearchInput.addEventListener('input', () => renderFcTopics());
     }
+
+    const fcCardSearchInput = document.getElementById('admin-fc-card-search');
+    if (fcCardSearchInput) {
+        fcCardSearchInput.addEventListener('input', () => renderFcCards());
+    }
+
+    const fcExportBtn = document.getElementById('admin-fc-export-json');
+    if (fcExportBtn) {
+        fcExportBtn.onclick = async () => {
+            if (!activeFcTopic || !adminFcState[activeFcTopic]) return;
+            const jsonStr = JSON.stringify(adminFcState[activeFcTopic].cards || [], null, 2);
+            try {
+                await navigator.clipboard.writeText(jsonStr);
+            } catch (err) {
+                const ta = document.createElement('textarea');
+                ta.value = jsonStr;
+                document.body.appendChild(ta);
+                ta.select();
+                document.execCommand('copy');
+                document.body.removeChild(ta);
+            }
+            const oldHtml = fcExportBtn.innerHTML;
+            fcExportBtn.innerHTML = '<i data-lucide="check" style="width: 14px; height: 14px; color: var(--accent);"></i> Скопировано';
+            if (window.lucide) window.lucide.createIcons({ root: fcExportBtn });
+            setTimeout(() => {
+                fcExportBtn.innerHTML = oldHtml;
+                if (window.lucide) window.lucide.createIcons({ root: fcExportBtn });
+            }, 2000);
+        };
+    }
+
+    ['fc-import-modal', 'fc-topic-create-modal'].forEach(modalId => {
+        const modal = document.getElementById(modalId);
+        if (modal) {
+            modal.addEventListener('click', (e) => {
+                if (e.target === modal) modal.classList.remove('active');
+            });
+        }
+    });
+    document.addEventListener('keydown', (e) => {
+        if (e.key !== 'Escape') return;
+        ['fc-import-modal', 'fc-topic-create-modal'].forEach(modalId => {
+            const modal = document.getElementById(modalId);
+            if (modal && modal.classList.contains('active')) modal.classList.remove('active');
+        });
+    });
 
     document.getElementById('admin-fc-add-topic').onclick = () => {
         document.getElementById('new-fc-topic-id').value = '';
@@ -296,10 +409,18 @@ export function setupAdminFlashcards() {
         if (!activeFcTopic) return;
         if (!adminFcState[activeFcTopic].cards) adminFcState[activeFcTopic].cards = [];
         adminFcState[activeFcTopic].cards.push({ q: "", a: "" });
+        const cardSearch = document.getElementById('admin-fc-card-search');
+        if (cardSearch) cardSearch.value = '';
         state.hasUnsavedAdminChanges = true;
         renderFcCards();
         renderFcTopics();
-        setTimeout(() => { cardsListEl.scrollTop = cardsListEl.scrollHeight; }, 50);
+        setTimeout(() => {
+            cardsListEl.scrollTop = cardsListEl.scrollHeight;
+            const lastQ = cardsListEl.querySelector('.fc-q-input:last-of-type');
+            const allQ = cardsListEl.querySelectorAll('.fc-q-input');
+            const target = allQ.length > 0 ? allQ[allQ.length - 1] : lastQ;
+            if (target) target.focus();
+        }, 50);
     };
 
     document.getElementById('admin-fc-import-json').onclick = () => {
