@@ -683,19 +683,26 @@
                                                 </div>
                                                 <div class="form-row">
                                                     <div class="form-group" style="margin-bottom: 0; flex: 2;"><input type="text" id="arch-t-title-input" class="form-input" placeholder="Тема занятия"></div>
-                                                    <div class="form-group" style="margin-bottom: 0; flex: 2;"><input type="text" id="arch-t-url-input" class="form-input" placeholder="URL материала (опц.)"></div>
+                                                    <div class="form-group" style="margin-bottom: 0; flex: 2;"><input type="text" id="arch-t-url-input" class="form-input" placeholder="URL материала (через пробел/Enter)"></div>
                                                     <div class="form-group" style="margin-bottom: 0; flex: 3;"><textarea id="arch-t-notes-input" class="form-input" placeholder="Заметки" rows="2" style="resize: vertical;"></textarea></div>
-                                                    <button id="btn-add-arch-topic" class="btn-secondary" style="padding: 10px 16px; height: 100%;">Добавить</button>
+                                                    <div style="display: flex; flex-direction: column; gap: 6px;">
+                                                        <button id="btn-add-arch-topic" class="btn-secondary" style="padding: 10px 16px; flex: 1;">Добавить</button>
+                                                        <button id="btn-cancel-arch-topic" class="btn-secondary" style="display: none; padding: 6px 12px; font-size: 0.8rem; color: var(--text-muted);">Отмена</button>
+                                                    </div>
                                                 </div>
-                                                <details id="details-arch-topics" style="display: none; margin-top: 16px;">
-                                                    <summary style="cursor: pointer; padding: 8px 0; color: var(--accent); font-weight: 500;">Показать сохраненные записи</summary>
-                                                    <div id="admin-arch-topics-list" style="display: flex; flex-direction: column; gap: 8px; margin-top: 8px;"></div>
+                                                <details id="details-arch-topics" open style="display: none; margin-top: 16px;">
+                                                    <summary id="summary-arch-topics" style="cursor: pointer; padding: 8px 0; color: var(--accent-light); font-weight: 500;">Сохранённые темы</summary>
+                                                    <div id="admin-arch-topics-list" class="table-responsive" style="margin-top: 8px; margin-bottom: 0;"></div>
                                                 </details>
                                             </div>
 
                                             <div style="border-top: 1px solid var(--border); padding-top: 24px;">
                                                 <h4 style="margin: 0 0 12px 0; color: var(--text-main);">Контрольные точки (Активные)</h4>
                                                 <div id="admin-student-checkpoints-list" style="display: flex; flex-direction: column; gap: 8px;"></div>
+                                                <details id="details-arch-checkpoints" style="display: none; margin-top: 16px;">
+                                                    <summary id="summary-arch-checkpoints" style="cursor: pointer; padding: 8px 0; color: var(--accent-light); font-weight: 500;">Завершённые контрольные точки</summary>
+                                                    <div id="admin-arch-checkpoints-list" class="table-responsive" style="margin-top: 8px; margin-bottom: 0;"></div>
+                                                </details>
                                             </div>
 
                                             <div style="border-top: 1px solid var(--border); padding-top: 24px;">
@@ -706,17 +713,20 @@
                                                 <div class="form-row">
                                                     <div style="flex: 2; display: flex; flex-direction: column; gap: 8px;">
                                                         <input type="text" id="arch-h-title-input" class="form-input" placeholder="Название ДЗ">
-                                                        <input type="text" id="arch-h-hwurl-input" class="form-input" placeholder="URL задания">
+                                                        <input type="text" id="arch-h-hwurl-input" class="form-input" placeholder="URL задания (через пробел)">
                                                     </div>
                                                     <div style="flex: 3; display: flex; flex-direction: column; gap: 8px;">
                                                         <textarea id="arch-h-solurl-input" class="form-input" placeholder="URL решения (через Enter)" rows="2" style="resize: vertical;"></textarea>
                                                         <textarea id="arch-h-feedback-input" class="form-input" placeholder="Оценка / Обратная связь" rows="2" style="resize: vertical;"></textarea>
                                                     </div>
-                                                    <button id="btn-add-arch-hw" class="btn-secondary" style="height: 100%; padding: 0 16px;">Добавить</button>
+                                                    <div style="display: flex; flex-direction: column; gap: 6px;">
+                                                        <button id="btn-add-arch-hw" class="btn-secondary" style="flex: 1; padding: 10px 16px;">Добавить</button>
+                                                        <button id="btn-cancel-arch-hw" class="btn-secondary" style="display: none; padding: 6px 12px; font-size: 0.8rem; color: var(--text-muted);">Отмена</button>
+                                                    </div>
                                                 </div>
-                                                <details id="details-arch-hw" style="display: none; margin-top: 16px;">
-                                                    <summary style="cursor: pointer; padding: 8px 0; color: var(--accent); font-weight: 500;">Показать сохраненные записи</summary>
-                                                    <div id="admin-arch-hw-list" style="display: flex; flex-direction: column; gap: 8px; margin-top: 8px;"></div>
+                                                <details id="details-arch-hw" open style="display: none; margin-top: 16px;">
+                                                    <summary id="summary-arch-hw" style="cursor: pointer; padding: 8px 0; color: var(--accent-light); font-weight: 500;">Сохранённые ДЗ</summary>
+                                                    <div id="admin-arch-hw-list" class="table-responsive" style="margin-top: 8px; margin-bottom: 0;"></div>
                                                 </details>
                                             </div>
                                         </div>
@@ -755,6 +765,11 @@
 
                     </div>
                 </main>
+                <div id="admin-sticky-save-bar" class="admin-sticky-save">
+                    <span class="admin-sticky-dot"></span>
+                    <span style="font-size: 0.9rem; font-weight: 500; color: var(--text-main);">Есть несохранённые изменения</span>
+                    <button id="admin-sticky-save-btn" class="btn-primary" style="padding: 8px 16px; font-size: 0.85rem;">Сохранить</button>
+                </div>
             </div>
         </div>
 

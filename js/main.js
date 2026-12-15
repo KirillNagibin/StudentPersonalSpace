@@ -51,6 +51,24 @@ function setupAdminLogic() {
     state.triggerAdminAutoSave = triggerAdminAutoSave;
     window.triggerAdminAutoSave = triggerAdminAutoSave;
 
+    const stickyBar = document.getElementById('admin-sticky-save-bar');
+    const stickyBtn = document.getElementById('admin-sticky-save-btn');
+    state.onUnsavedAdminChange = (hasUnsaved) => {
+        if (stickyBar) stickyBar.classList.toggle('visible', hasUnsaved);
+    };
+    if (stickyBtn) {
+        stickyBtn.onclick = async () => {
+            stickyBtn.disabled = true;
+            stickyBtn.textContent = 'Сохранение...';
+            try {
+                await triggerAdminAutoSave();
+            } finally {
+                stickyBtn.disabled = false;
+                stickyBtn.textContent = 'Сохранить';
+            }
+        };
+    }
+
     document.getElementById('admin-student-editor').addEventListener('input', (e) => {
         if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT') {
             state.hasUnsavedAdminChanges = true;

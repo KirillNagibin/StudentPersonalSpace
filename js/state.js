@@ -21,7 +21,18 @@ export const state = {
     adminRawUserData: {},
     selectedStudentUid: null,
     activeAdminCourseId: '',
-    hasUnsavedAdminChanges: false,
+    _hasUnsavedAdminChanges: false,
+    onUnsavedAdminChange: null,
+    get hasUnsavedAdminChanges() {
+        return this._hasUnsavedAdminChanges;
+    },
+    set hasUnsavedAdminChanges(val) {
+        const next = Boolean(val);
+        this._hasUnsavedAdminChanges = next;
+        if (typeof this.onUnsavedAdminChange === 'function') {
+            this.onUnsavedAdminChange(next);
+        }
+    },
     adminLogicSetup: false,
 
     // Callback автосохранения (регистрируется при инициализации админки)

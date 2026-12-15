@@ -199,12 +199,15 @@ export function setupAdminStudents() {
                 const item = adminArchiveState.pending_hw.find(h => h.id === id);
                 if (!item) return;
 
+                const wasEditingHw = adminArchiveEditState.hw > -1;
                 adminArchiveEditState.hw = -1;
                 adminArchiveEditState.pendingHw = item.id;
                 document.getElementById('btn-add-arch-hw').innerText = 'Добавить';
+                document.getElementById('btn-cancel-arch-hw').style.display = 'none';
+                if (wasEditingHw) renderAdminArchiveLists();
 
                 document.getElementById('arch-h-title-input').value = `ДЗ: ${item.topic}`;
-                document.getElementById('arch-h-hwurl-input').value = '';
+                document.getElementById('arch-h-hwurl-input').value = collectActiveUrls(persHwContainer, 'pers-hw-url', adminSelectedCourseData?.hw_links).join(' ');
                 document.getElementById('arch-h-solurl-input').value = (item.file_urls || []).join('\n');
                 document.getElementById('arch-h-feedback-input').value = '';
 
@@ -221,107 +224,233 @@ export function setupAdminStudents() {
         });
     }
 
+    function formatLinksHtml(urlStr, labelPrefix, muted = false) {
+        if (!urlStr || !urlStr.trim()) return '<span style="color: var(--text-muted);">—</span>';
+        const urls = urlStr.split(/\s+/).filter(Boolean);
+        if (urls.length === 0) return '<span style="color: var(--text-muted);">—</span>';
+        const styleAttr = muted ? ' style="color: var(--text-muted);"' : '';
+        return urls.map((u, i) => {
+            const label = urls.length > 1 ? `${labelPrefix} ${i + 1}` : labelPrefix;
+            return `<a href="${escapeHtml(u)}" class="pdf-link"${styleAttr} target="_blank" rel="noopener noreferrer">${escapeHtml(label)}</a>`;
+        }).join('<br>');
+    }
+
+    function collectActiveUrls(personalContainer, urlCls, courseLinks) {
+        const seen = new Set();
+        const addUrlStr = (raw) => {
+            if (!raw || typeof raw !== 'string') return;
+            raw.split(/\s+/).filter(Boolean).forEach(u => seen.add(u));
+        };
+        if (personalContainer) {
+            personalContainer.querySelectorAll('.' + urlCls).forEach(input => addUrlStr(input.value));
+        }
+        if (Array.isArray(courseLinks)) {
+            courseLinks.forEach(l => addUrlStr(typeof l === 'string' ? l : l?.url));
+        }
+        return Array.from(seen);
+    }
+
+    function resetTopicForm() {
+        adminArchiveEditState.topic = -1;
+        document.getElementById('btn-add-arch-topic').innerText = 'Добавить';
+        document.getElementById('btn-cancel-arch-topic').style.display = 'none';
+        document.getElementById('arch-t-title-input').value = '';
+        document.getElementById('arch-t-url-input').value = '';
+        document.getElementById('arch-t-notes-input').value = '';
+    }
+
+    function resetHwForm() {
+        adminArchiveEditState.hw = -1;
+        adminArchiveEditState.pendingHw = null;
+        document.getElementById('btn-add-arch-hw').innerText = 'Добавить';
+        document.getElementById('btn-cancel-arch-hw').style.display = 'none';
+        document.getElementById('arch-h-title-input').value = '';
+        document.getElementById('arch-h-hwurl-input').value = '';
+        document.getElementById('arch-h-solurl-input').value = '';
+        document.getElementById('arch-h-feedback-input').value = '';
+    }
+
+    function bindTwoStepDelete(btn, onConfirm) {
+        btn.onclick = (e) => {
+            e.preventDefault();
+            if (btn.dataset.confirm === 'true') {
+                onConfirm();
+            } else {
+                btn.dataset.confirm = 'true';
+                btn.innerText = 'Точно?';
+                btn.style.backgroundColor = 'var(--error)';
+                btn.style.color = '#fff';
+                btn.style.borderColor = 'var(--error)';
+                setTimeout(() => {
+                    if (btn && btn.isConnected) {
+                        btn.dataset.confirm = 'false';
+                        btn.innerText = 'Удалить';
+                        btn.style.backgroundColor = '';
+                        btn.style.color = 'var(--error)';
+                        btn.style.borderColor = 'var(--border)';
+                    }
+                }, 3000);
+            }
+        };
+    }
+
     function renderAdminArchiveLists() {
         const detailsT = document.getElementById('details-arch-topics');
+        const summaryT = document.getElementById('summary-arch-topics');
         const tList = document.getElementById('admin-arch-topics-list');
-        detailsT.style.display = adminArchiveState.topics.length > 0 ? 'block' : 'none';
+        const topicsCount = adminArchiveState.topics.length;
+        detailsT.style.display = topicsCount > 0 ? 'block' : 'none';
+        if (summaryT) summaryT.textContent = `Сохранённые темы (${topicsCount})`;
         tList.innerHTML = '';
 
-        const reversedTopics = adminArchiveState.topics.map((item, index) => ({ item, index })).reverse();
+        if (topicsCount > 0) {
+            const reversedTopics = adminArchiveState.topics.map((item, index) => ({ item, index })).reverse();
+            const table = document.createElement('table');
+            table.className = 'admin-archive-table';
+            const rowsHtml = reversedTopics.map(({ item: t, index: originalIndex }) => {
+                const isEditing = originalIndex === adminArchiveEditState.topic;
+                const matHtml = formatLinksHtml(t.material_url, 'Материал');
+                const notesHtml = t.notes && t.notes.trim()
+                    ? escapeHtml(t.notes)
+                    : '<span style="color: var(--text-muted);">—</span>';
+                return `
+                    <tr class="${isEditing ? 'editing-row' : ''}">
+                        <td style="font-weight: 500; color: var(--text-main);">${escapeHtml(t.title || '—')}</td>
+                        <td>${matHtml}</td>
+                        <td style="white-space: pre-wrap; color: var(--text-muted);">${notesHtml}</td>
+                        <td style="width: 1%;">
+                            <div class="admin-archive-actions">
+                                <button class="btn-secondary edit-t-btn" data-index="${originalIndex}" style="padding: 5px 10px; font-size: 0.8rem;">Изменить</button>
+                                <button class="btn-secondary del-t-btn" data-index="${originalIndex}" style="padding: 5px 10px; font-size: 0.8rem; color: var(--error); border-color: var(--border);">Удалить</button>
+                            </div>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
 
-        reversedTopics.forEach((obj) => {
-            const t = obj.item;
-            const originalIndex = obj.index;
-            const row = document.createElement('div');
-            row.style.cssText = 'display: flex; justify-content: space-between; align-items: center; padding: 12px; background: var(--bg-hover); border-radius: 6px; border: 1px solid var(--border);';
-            row.innerHTML = `
-                <div style="flex: 1; font-size: 0.9rem;">
-                    <strong style="color: var(--text-main); font-size: 1rem;">${escapeHtml(t.title)}</strong>
-                    <div style="color: var(--text-muted); margin-top: 4px;">URL: ${t.material_url ? 'Да' : 'Нет'}</div>
-                    <div style="color: var(--text-muted); margin-top: 4px; white-space: pre-wrap; line-height: 1.4;">Заметки: ${escapeHtml(t.notes || '—')}</div>
-                </div>
-                <div style="display: flex; gap: 8px;">
-                    <button class="btn-secondary edit-t-btn" data-index="${originalIndex}" style="padding: 6px 12px; font-size: 0.85rem;">Изменить</button>
-                    <button class="btn-secondary del-t-btn" data-index="${originalIndex}" style="padding: 6px 12px; font-size: 0.85rem; color: var(--error); border-color: var(--border);">Удалить</button>
-                </div>
+            table.innerHTML = `
+                <thead>
+                    <tr>
+                        <th style="width: 28%;">Тема занятия</th>
+                        <th style="width: 18%;">Материалы</th>
+                        <th>Заметки</th>
+                        <th style="width: 1%;">Действия</th>
+                    </tr>
+                </thead>
+                <tbody>${rowsHtml}</tbody>
             `;
-            tList.appendChild(row);
-        });
+            tList.appendChild(table);
 
-        tList.querySelectorAll('.del-t-btn').forEach(btn => btn.onclick = (e) => {
-            adminArchiveState.topics.splice(e.target.dataset.index, 1);
-            adminArchiveEditState.topic = -1;
-            state.hasUnsavedAdminChanges = true;
-            document.getElementById('btn-add-arch-topic').innerText = 'Добавить';
-            document.getElementById('arch-t-title-input').value = '';
-            document.getElementById('arch-t-url-input').value = '';
-            document.getElementById('arch-t-notes-input').value = '';
-            renderAdminArchiveLists();
-        });
-        tList.querySelectorAll('.edit-t-btn').forEach(btn => btn.onclick = (e) => {
-            const idx = parseInt(e.target.dataset.index);
-            const item = adminArchiveState.topics[idx];
-            document.getElementById('arch-t-title-input').value = item.title;
-            document.getElementById('arch-t-url-input').value = item.material_url || '';
-            document.getElementById('arch-t-notes-input').value = item.notes || '';
-            adminArchiveEditState.topic = idx;
-            document.getElementById('btn-add-arch-topic').innerText = 'Сохранить';
-        });
+            tList.querySelectorAll('.del-t-btn').forEach(btn => {
+                bindTwoStepDelete(btn, () => {
+                    const idx = parseInt(btn.dataset.index, 10);
+                    adminArchiveState.topics.splice(idx, 1);
+                    resetTopicForm();
+                    state.hasUnsavedAdminChanges = true;
+                    renderAdminArchiveLists();
+                });
+            });
+            tList.querySelectorAll('.edit-t-btn').forEach(btn => {
+                btn.onclick = (e) => {
+                    e.preventDefault();
+                    const idx = parseInt(e.target.dataset.index, 10);
+                    const item = adminArchiveState.topics[idx];
+                    if (!item) return;
+                    document.getElementById('arch-t-title-input').value = item.title || '';
+                    document.getElementById('arch-t-url-input').value = item.material_url || '';
+                    document.getElementById('arch-t-notes-input').value = item.notes || '';
+                    adminArchiveEditState.topic = idx;
+                    document.getElementById('btn-add-arch-topic').innerText = 'Сохранить';
+                    document.getElementById('btn-cancel-arch-topic').style.display = 'inline-flex';
+                    renderAdminArchiveLists();
+                    document.getElementById('arch-t-title-input').focus();
+                };
+            });
+        }
 
         const detailsH = document.getElementById('details-arch-hw');
+        const summaryH = document.getElementById('summary-arch-hw');
         const hList = document.getElementById('admin-arch-hw-list');
-        detailsH.style.display = adminArchiveState.hw.length > 0 ? 'block' : 'none';
+        const hwCount = adminArchiveState.hw.length;
+        detailsH.style.display = hwCount > 0 ? 'block' : 'none';
+        if (summaryH) summaryH.textContent = `Сохранённые ДЗ (${hwCount})`;
         hList.innerHTML = '';
 
-        const reversedHw = adminArchiveState.hw.map((item, index) => ({ item, index })).reverse();
+        if (hwCount > 0) {
+            const reversedHw = adminArchiveState.hw.map((item, index) => ({ item, index })).reverse();
+            const table = document.createElement('table');
+            table.className = 'admin-archive-table';
+            const rowsHtml = reversedHw.map(({ item: h, index: originalIndex }) => {
+                const isEditing = originalIndex === adminArchiveEditState.hw;
+                const taskHtml = (h.hw_url && h.hw_url.trim())
+                    ? formatLinksHtml(h.hw_url, h.hw_title || 'Задание')
+                    : `<span style="font-weight: 500; color: var(--text-main);">${escapeHtml(h.hw_title || '—')}</span>`;
+                const solHtml = formatLinksHtml(h.student_hw_url, 'Решение', true);
+                const feedbackHtml = h.feedback && h.feedback.trim()
+                    ? escapeHtml(h.feedback)
+                    : '<span style="color: var(--text-muted);">—</span>';
+                return `
+                    <tr class="${isEditing ? 'editing-row' : ''}">
+                        <td>${taskHtml}</td>
+                        <td>${solHtml}</td>
+                        <td style="white-space: pre-wrap; color: var(--text-muted);">${feedbackHtml}</td>
+                        <td style="width: 1%;">
+                            <div class="admin-archive-actions">
+                                <button class="btn-secondary edit-h-btn" data-index="${originalIndex}" style="padding: 5px 10px; font-size: 0.8rem;">Изменить</button>
+                                <button class="btn-secondary del-h-btn" data-index="${originalIndex}" style="padding: 5px 10px; font-size: 0.8rem; color: var(--error); border-color: var(--border);">Удалить</button>
+                            </div>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
 
-        reversedHw.forEach((obj) => {
-            const h = obj.item;
-            const originalIndex = obj.index;
-            const row = document.createElement('div');
-            row.style.cssText = 'display: flex; justify-content: space-between; align-items: center; padding: 12px; background: var(--bg-hover); border-radius: 6px; border: 1px solid var(--border);';
-            row.innerHTML = `
-                <div style="flex: 1; font-size: 0.9rem;">
-                    <strong style="color: var(--text-main); font-size: 1rem;">${escapeHtml(h.hw_title)}</strong>
-                    <div style="color: var(--text-muted); margin-top: 4px; white-space: pre-wrap; line-height: 1.4;">Оценка: ${escapeHtml(h.feedback || '—')}</div>
-                </div>
-                <div style="display: flex; gap: 8px;">
-                    <button class="btn-secondary edit-h-btn" data-index="${originalIndex}" style="padding: 6px 12px; font-size: 0.85rem;">Изменить</button>
-                    <button class="btn-secondary del-h-btn" data-index="${originalIndex}" style="padding: 6px 12px; font-size: 0.85rem; color: var(--error); border-color: var(--border);">Удалить</button>
-                </div>
+            table.innerHTML = `
+                <thead>
+                    <tr>
+                        <th style="width: 28%;">Задание</th>
+                        <th style="width: 18%;">Решение ученика</th>
+                        <th>Оценка / Обратная связь</th>
+                        <th style="width: 1%;">Действия</th>
+                    </tr>
+                </thead>
+                <tbody>${rowsHtml}</tbody>
             `;
-            hList.appendChild(row);
-        });
+            hList.appendChild(table);
 
-        hList.querySelectorAll('.del-h-btn').forEach(btn => btn.onclick = (e) => {
-            adminArchiveState.hw.splice(e.target.dataset.index, 1);
-            adminArchiveEditState.hw = -1;
-            state.hasUnsavedAdminChanges = true;
-            document.getElementById('btn-add-arch-hw').innerText = 'Добавить';
-            document.getElementById('arch-h-title-input').value = '';
-            document.getElementById('arch-h-hwurl-input').value = '';
-            document.getElementById('arch-h-solurl-input').value = '';
-            document.getElementById('arch-h-feedback-input').value = '';
-            renderAdminArchiveLists();
-        });
-        hList.querySelectorAll('.edit-h-btn').forEach(btn => btn.onclick = (e) => {
-            const idx = parseInt(e.target.dataset.index);
-            const item = adminArchiveState.hw[idx];
-            document.getElementById('arch-h-title-input').value = item.hw_title;
-            document.getElementById('arch-h-hwurl-input').value = item.hw_url || '';
-            document.getElementById('arch-h-solurl-input').value = item.student_hw_url || '';
-            document.getElementById('arch-h-feedback-input').value = item.feedback || '';
-            adminArchiveEditState.hw = idx;
-            adminArchiveEditState.pendingHw = null;
-            document.getElementById('btn-add-arch-hw').innerText = 'Сохранить';
-        });
+            hList.querySelectorAll('.del-h-btn').forEach(btn => {
+                bindTwoStepDelete(btn, () => {
+                    const idx = parseInt(btn.dataset.index, 10);
+                    adminArchiveState.hw.splice(idx, 1);
+                    resetHwForm();
+                    state.hasUnsavedAdminChanges = true;
+                    renderAdminArchiveLists();
+                });
+            });
+            hList.querySelectorAll('.edit-h-btn').forEach(btn => {
+                btn.onclick = (e) => {
+                    e.preventDefault();
+                    const idx = parseInt(e.target.dataset.index, 10);
+                    const item = adminArchiveState.hw[idx];
+                    if (!item) return;
+                    document.getElementById('arch-h-title-input').value = item.hw_title || '';
+                    document.getElementById('arch-h-hwurl-input').value = item.hw_url || '';
+                    document.getElementById('arch-h-solurl-input').value = item.student_hw_url || '';
+                    document.getElementById('arch-h-feedback-input').value = item.feedback || '';
+                    adminArchiveEditState.hw = idx;
+                    adminArchiveEditState.pendingHw = null;
+                    document.getElementById('btn-add-arch-hw').innerText = 'Сохранить';
+                    document.getElementById('btn-cancel-arch-hw').style.display = 'inline-flex';
+                    renderAdminArchiveLists();
+                    document.getElementById('arch-h-title-input').focus();
+                };
+            });
+        }
     }
 
     async function renderAdminStudentEditor() {
         state.hasUnsavedAdminChanges = false;
-        adminArchiveEditState = { topic: -1, hw: -1, pendingHw: null };
-        document.getElementById('btn-add-arch-topic').innerText = 'Добавить';
-        document.getElementById('btn-add-arch-hw').innerText = 'Добавить';
+        resetTopicForm();
+        resetHwForm();
 
         document.getElementById('admin-subject-label').textContent = state.adminCurrentSubject === 'physics' ? 'Физика' : 'Математика';
 
@@ -475,7 +604,6 @@ export function setupAdminStudents() {
                                 }
                             }, { merge: true });
                             btn.parentElement.innerHTML = '<span style="color: var(--text-muted); font-size: 0.9rem;">Сброшено.</span>';
-                            state.hasUnsavedAdminChanges = true;
                         } catch (err) { console.error(err); }
                     } else {
                         btn.dataset.confirm = 'true';
@@ -544,20 +672,56 @@ export function setupAdminStudents() {
             adminCheckpointsContainer.innerHTML = '<span style="color: var(--text-muted);">В курсе нет контрольных точек.</span>';
         }
 
+        const detailsArchCp = document.getElementById('details-arch-checkpoints');
+        const summaryArchCp = document.getElementById('summary-arch-checkpoints');
+        const archCpList = document.getElementById('admin-arch-checkpoints-list');
+        const completedCps = (courseData?.checkpoints_list || []).filter(cp => cp.status === 'green').slice().reverse();
+        archCpList.innerHTML = '';
+        if (completedCps.length > 0) {
+            detailsArchCp.style.display = 'block';
+            if (summaryArchCp) summaryArchCp.textContent = `Завершённые контрольные точки (${completedCps.length})`;
+            const cpTable = document.createElement('table');
+            cpTable.className = 'admin-archive-table';
+            const cpRowsHtml = completedCps.map(cp => {
+                const res = progressData.checkpoints_results?.[cp.id] || {};
+                const hwHtml = formatLinksHtml(cp.hw_url, 'Задание');
+                const solHtml = formatLinksHtml(res.student_hw_url, 'Решение', true);
+                const fbHtml = res.feedback && res.feedback.trim()
+                    ? escapeHtml(res.feedback)
+                    : '<span style="color: var(--text-muted);">—</span>';
+                return `
+                    <tr>
+                        <td style="font-weight: 500; color: var(--text-main);">${escapeHtml(cp.title || '—')}</td>
+                        <td>${hwHtml}</td>
+                        <td><span class="tag green">Завершено</span></td>
+                        <td>${solHtml}</td>
+                        <td style="white-space: pre-wrap; color: var(--text-muted);">${fbHtml}</td>
+                    </tr>
+                `;
+            }).join('');
+            cpTable.innerHTML = `
+                <thead>
+                    <tr>
+                        <th style="width: 24%;">Название среза</th>
+                        <th style="width: 14%;">Задание</th>
+                        <th style="width: 14%;">Статус</th>
+                        <th style="width: 16%;">Решение</th>
+                        <th>Обратная связь</th>
+                    </tr>
+                </thead>
+                <tbody>${cpRowsHtml}</tbody>
+            `;
+            archCpList.appendChild(cpTable);
+        } else {
+            detailsArchCp.style.display = 'none';
+        }
+
         adminArchiveState.pending_hw = progressDataAll.pending_hw || [];
         adminArchiveState.removed_pending_hw = [];
         renderPendingHW(adminArchiveState.pending_hw);
 
         adminArchiveState.topics = progressData.archive_topics || [];
         adminArchiveState.hw = progressData.archive_hw || [];
-
-        document.getElementById('arch-t-title-input').value = '';
-        document.getElementById('arch-t-url-input').value = '';
-        document.getElementById('arch-t-notes-input').value = '';
-        document.getElementById('arch-h-title-input').value = '';
-        document.getElementById('arch-h-hwurl-input').value = '';
-        document.getElementById('arch-h-solurl-input').value = '';
-        document.getElementById('arch-h-feedback-input').value = '';
 
         renderAdminArchiveLists();
 
@@ -738,11 +902,14 @@ export function setupAdminStudents() {
             }
         }
 
-        document.getElementById('arch-h-title-input').value = '';
-        document.getElementById('arch-h-hwurl-input').value = '';
-        document.getElementById('arch-h-solurl-input').value = '';
-        document.getElementById('arch-h-feedback-input').value = '';
+        resetHwForm();
         state.hasUnsavedAdminChanges = true;
+        renderAdminArchiveLists();
+    };
+
+    document.getElementById('btn-cancel-arch-hw').onclick = (e) => {
+        e.preventDefault();
+        resetHwForm();
         renderAdminArchiveLists();
     };
 
@@ -765,16 +932,18 @@ export function setupAdminStudents() {
 
         if (adminArchiveEditState.topic > -1) {
             adminArchiveState.topics[adminArchiveEditState.topic] = { title, material_url: url, notes };
-            adminArchiveEditState.topic = -1;
-            document.getElementById('btn-add-arch-topic').innerText = 'Добавить';
         } else {
             adminArchiveState.topics.push({ title, material_url: url, notes });
         }
 
-        document.getElementById('arch-t-title-input').value = '';
-        document.getElementById('arch-t-url-input').value = '';
-        document.getElementById('arch-t-notes-input').value = '';
+        resetTopicForm();
         state.hasUnsavedAdminChanges = true;
+        renderAdminArchiveLists();
+    };
+
+    document.getElementById('btn-cancel-arch-topic').onclick = (e) => {
+        e.preventDefault();
+        resetTopicForm();
         renderAdminArchiveLists();
     };
 
@@ -782,12 +951,9 @@ export function setupAdminStudents() {
         e.preventDefault();
         const persTopic = document.getElementById('admin-pers-topic').value.trim();
         const title = persTopic || adminSelectedCourseData?.topic_title || '';
-        const urls = [];
-        if (adminSelectedCourseData?.theory_links) {
-            urls.push(...adminSelectedCourseData.theory_links.map(l => typeof l === 'string' ? l : l.url));
-        }
+        const urls = collectActiveUrls(persTheoryContainer, 'pers-theory-url', adminSelectedCourseData?.theory_links);
         document.getElementById('arch-t-title-input').value = title;
-        document.getElementById('arch-t-url-input').value = urls.filter(Boolean).join(' ');
+        document.getElementById('arch-t-url-input').value = urls.join(' ');
         document.getElementById('arch-t-notes-input').focus();
     };
 
@@ -796,12 +962,9 @@ export function setupAdminStudents() {
         const persTopic = document.getElementById('admin-pers-topic').value.trim();
         const baseTopic = persTopic || adminSelectedCourseData?.topic_title;
         const title = baseTopic ? `ДЗ: ${baseTopic}` : 'Домашнее задание';
-        const urls = [];
-        if (adminSelectedCourseData?.hw_links) {
-            urls.push(...adminSelectedCourseData.hw_links.map(l => typeof l === 'string' ? l : l.url));
-        }
+        const urls = collectActiveUrls(persHwContainer, 'pers-hw-url', adminSelectedCourseData?.hw_links);
         document.getElementById('arch-h-title-input').value = title;
-        document.getElementById('arch-h-hwurl-input').value = urls.filter(Boolean).join(' ');
+        document.getElementById('arch-h-hwurl-input').value = urls.join(' ');
         document.getElementById('arch-h-feedback-input').focus();
     };
 

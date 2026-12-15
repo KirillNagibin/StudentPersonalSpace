@@ -147,6 +147,45 @@ h2 { font-size: 1.4rem; font-weight: 600; margin: 40px 0 20px 0; border-bottom: 
 .pending-tab-badge { display: none; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background-color: var(--error); color: #fff; font-size: 0.75rem; font-weight: 700; margin-left: 6px; }
 .pending-tab-badge.visible { display: inline-flex; }
 
+.admin-archive-table { width: 100%; border-collapse: collapse; background-color: var(--bg-main); min-width: 620px; border-style: hidden; }
+.admin-archive-table th, .admin-archive-table td { padding: 12px 14px; text-align: left; vertical-align: top; border: 1px solid var(--border); font-size: 0.9rem; line-height: 1.45; }
+.admin-archive-table th { color: var(--text-muted); font-weight: 500; background-color: rgba(0,0,0,0.25); font-size: 0.85rem; }
+.admin-archive-table tr.editing-row { background-color: var(--accent-soft); outline: 1px solid var(--accent); }
+.admin-archive-actions { display: flex; gap: 6px; white-space: nowrap; }
+
+.admin-sticky-save {
+    position: absolute;
+    bottom: 24px;
+    left: 50%;
+    transform: translate(-50%, 16px);
+    opacity: 0;
+    pointer-events: none;
+    z-index: 400;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 12px 20px;
+    background-color: var(--bg-sidebar);
+    border: 1px solid var(--accent);
+    border-radius: 12px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55), 0 0 16px var(--accent-soft);
+    transition: opacity 0.2s ease, transform 0.2s ease;
+    max-width: calc(100% - 32px);
+}
+.admin-sticky-save.visible {
+    opacity: 1;
+    pointer-events: auto;
+    transform: translate(-50%, 0);
+}
+.admin-sticky-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background-color: var(--accent);
+    box-shadow: 0 0 8px var(--accent);
+    flex-shrink: 0;
+}
+
 .pdf-link { color: var(--accent); text-decoration: none; display: inline-flex; align-items: center; justify-content: flex-start; gap: 8px; font-weight: 500; }
 
 .placeholder-text { text-align: center !important; font-size: 0.95rem; line-height: 1.5; padding: 20px; color: var(--text-muted); }
@@ -219,7 +258,8 @@ h2 { font-size: 1.4rem; font-weight: 600; margin: 40px 0 20px 0; border-bottom: 
     .nav-item:hover { color: var(--text-main); background-color: var(--bg-hover); }
     .card:hover { border-color: rgba(255, 255, 255, 0.2); }
     .horizontal-card:hover { border-color: rgba(255, 255, 255, 0.2); }
-    .data-table tr:hover { background-color: var(--bg-hover); }
+    .data-table tr:hover, .admin-archive-table tbody tr:hover { background-color: var(--bg-hover); }
+    .admin-archive-table tbody tr.editing-row:hover { background-color: var(--accent-soft); }
     .pdf-link:hover { text-decoration: underline; }
 }
 
