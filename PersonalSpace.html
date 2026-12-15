@@ -966,7 +966,8 @@
             if (viewId === 'skilltree') {
                 const iframe = document.getElementById('skilltree-frame');
                 const src = iframe.getAttribute('src');
-                if (!src || src === "") iframe.setAttribute('src', iframe.getAttribute('data-src'));
+                const dataSrc = iframe.getAttribute('data-src');
+                if ((!src || src === "") && dataSrc) iframe.setAttribute('src', dataSrc);
             }
             if (window.innerWidth <= 768) document.getElementById('sidebar').classList.remove('open');
         }
@@ -1465,14 +1466,23 @@
                     
                     let hwLink = '-';
                     if (c.hw_url) {
-                        if (c.status === 'gray') {
-                            hwLink = `<span style="color: var(--text-muted); font-size: 0.85rem; cursor: not-allowed;" title="Пока недоступно">Задание</span>`;
-                        } else {
-                            hwLink = `<a href="${c.hw_url}" class="pdf-link" target="_blank" style="font-size: 0.85rem;">Задание</a>`;
+                        const hwUrls = c.hw_url.split(/\s+/).filter(Boolean);
+                        if (hwUrls.length > 0) {
+                            if (c.status === 'gray') {
+                                hwLink = `<span style="color: var(--text-muted); font-size: 0.85rem; cursor: not-allowed;" title="Пока недоступно">Задание</span>`;
+                            } else {
+                                hwLink = hwUrls.map((u, i) => `<a href="${u}" class="pdf-link" target="_blank" style="font-size: 0.85rem;">Задание${hwUrls.length > 1 ? ' ' + (i + 1) : ''}</a>`).join('<br>');
+                            }
                         }
                     }
 
-                    const solLink = res.student_hw_url ? `<a href="${res.student_hw_url}" class="pdf-link" target="_blank" style="font-size: 0.85rem; color: var(--text-muted);">Решение</a>` : '-';
+                    let solLink = '-';
+                    if (res.student_hw_url) {
+                        const solUrls = res.student_hw_url.split(/\s+/).filter(Boolean);
+                        if (solUrls.length > 0) {
+                            solLink = solUrls.map((u, i) => `<a href="${u}" class="pdf-link" target="_blank" style="font-size: 0.85rem; color: var(--text-muted);">Решение${solUrls.length > 1 ? ' ' + (i + 1) : ''}</a>`).join('<br>');
+                        }
+                    }
 
                     htmlStr += `<tr><td>${c.title || '-'}</td><td>${hwLink}</td><td>${badge}</td><td>${solLink}</td><td style="white-space: pre-wrap; line-height: 1.4;">${res.feedback || '-'}</td></tr>`;
                 });
@@ -1600,20 +1610,37 @@
                 if (unsubCourse) unsubCourse();
                 if (unsubProgress) unsubProgress();
                 currentCourseData = null; currentProgressData = null;
+                const skillTree = document.getElementById('skilltree-frame');
+                if (skillTree) { skillTree.src = ''; delete skillTree.dataset.loadedUrl; }
             }
         });
+
+        function buildSkillTreeUrl(baseUrl, studentUid, isAdmin = false) {
+            const cleanBase = baseUrl.trim();
+            const separator = cleanBase.includes('?') ? '&' : '?';
+            return isAdmin
+                ? `${cleanBase}${separator}student=${studentUid}&admin=true`
+                : `${cleanBase}${separator}student=${studentUid}`;
+        }
 
         function updateStudentDashboardUI() {
             const skillTree = document.getElementById('skilltree-frame');
             const skillTreePlaceholder = document.getElementById('skilltree-placeholder');
             if (skillTree && skillTreePlaceholder) {
                 const baseSrc = currentProgressData?.personal_skill_tree_url || currentCourseData?.skill_tree_url;
-                if (baseSrc) {
-                    skillTree.src = `${baseSrc}?student=${currentUserUid}`;
+                if (baseSrc && baseSrc.trim()) {
+                    const finalUrl = buildSkillTreeUrl(baseSrc, currentUserUid, false);
+                    if (skillTree.dataset.loadedUrl !== finalUrl) {
+                        skillTree.src = finalUrl;
+                        skillTree.dataset.loadedUrl = finalUrl;
+                    }
                     skillTree.style.display = 'block'; skillTreePlaceholder.style.display = 'none';
                     skillTree.parentElement.style.alignItems = 'stretch'; skillTree.parentElement.style.justifyContent = 'flex-start';
                 } else {
-                    skillTree.src = '';
+                    if (skillTree.dataset.loadedUrl) {
+                        skillTree.src = '';
+                        delete skillTree.dataset.loadedUrl;
+                    }
                     skillTree.style.display = 'none'; skillTreePlaceholder.style.display = 'block';
                     skillTree.parentElement.style.alignItems = 'center'; skillTree.parentElement.style.justifyContent = 'center';
                 }
@@ -1874,27 +1901,33 @@
 
             function createTheoryLinkRow(title = '', url = '') {
                 const row = document.createElement('div'); row.className = 'form-row theory-link-row';
-                row.innerHTML = `<div class="form-group" style="margin-bottom: 0;"><input type="text" class="form-input theory-link-title" placeholder="Название материала" value="${title}"></div>
-                                 <div class="form-group" style="margin-bottom: 0;"><input type="text" class="form-input theory-link-url" placeholder="Ссылка на PDF теории" value="${url}"></div>
+                row.innerHTML = `<div class="form-group" style="margin-bottom: 0;"><input type="text" class="form-input theory-link-title" placeholder="Название материала"></div>
+                                 <div class="form-group" style="margin-bottom: 0;"><input type="text" class="form-input theory-link-url" placeholder="Ссылка на PDF теории"></div>
                                  <button class="btn-secondary remove-link-btn" style="padding: 12px; color: var(--error); border-color: #333;" title="удалить">✕</button>`;
+                row.querySelector('.theory-link-title').value = title || '';
+                row.querySelector('.theory-link-url').value = url || '';
                 row.querySelector('.remove-link-btn').onclick = (e) => { e.preventDefault(); row.remove(); hasUnsavedAdminChanges = true; };
                 document.getElementById('admin-theory-links-container').appendChild(row);
             }
 
             function createHwLinkRow(title = '', url = '') {
                 const row = document.createElement('div'); row.className = 'form-row hw-link-row';
-                row.innerHTML = `<div class="form-group" style="margin-bottom: 0;"><input type="text" class="form-input hw-link-title" placeholder="Название (напр. Часть 1)" value="${title}"></div>
-                                 <div class="form-group" style="margin-bottom: 0;"><input type="text" class="form-input hw-link-url" placeholder="Ссылка на PDF" value="${url}"></div>
+                row.innerHTML = `<div class="form-group" style="margin-bottom: 0;"><input type="text" class="form-input hw-link-title" placeholder="Название (напр. Часть 1)"></div>
+                                 <div class="form-group" style="margin-bottom: 0;"><input type="text" class="form-input hw-link-url" placeholder="Ссылка на PDF"></div>
                                  <button class="btn-secondary remove-link-btn" style="padding: 12px; color: var(--error); border-color: #333;" title="удалить">✕</button>`;
+                row.querySelector('.hw-link-title').value = title || '';
+                row.querySelector('.hw-link-url').value = url || '';
                 row.querySelector('.remove-link-btn').onclick = (e) => { e.preventDefault(); row.remove(); hasUnsavedAdminChanges = true; };
                 document.getElementById('admin-hw-links-container').appendChild(row);
             }
 
             function createRefLinkRow(title = '', url = '') {
                 const row = document.createElement('div'); row.className = 'form-row ref-link-row';
-                row.innerHTML = `<div class="form-group" style="margin-bottom: 0;"><input type="text" class="form-input ref-link-title" placeholder="Название справочника" value="${title}"></div>
-                                 <div class="form-group" style="margin-bottom: 0;"><input type="text" class="form-input ref-link-url" placeholder="Ссылка на PDF" value="${url}"></div>
+                row.innerHTML = `<div class="form-group" style="margin-bottom: 0;"><input type="text" class="form-input ref-link-title" placeholder="Название справочника"></div>
+                                 <div class="form-group" style="margin-bottom: 0;"><input type="text" class="form-input ref-link-url" placeholder="Ссылка на PDF"></div>
                                  <button class="btn-secondary remove-link-btn" style="padding: 12px; color: var(--error); border-color: #333;" title="удалить">✕</button>`;
+                row.querySelector('.ref-link-title').value = title || '';
+                row.querySelector('.ref-link-url').value = url || '';
                 row.querySelector('.remove-link-btn').onclick = (e) => { e.preventDefault(); row.remove(); hasUnsavedAdminChanges = true; };
                 document.getElementById('admin-ref-links-container').appendChild(row);
             }
@@ -1904,24 +1937,30 @@
                 const row = document.createElement('div'); row.className = 'test-link-row card';
                 row.style.marginBottom = '0'; row.style.padding = '16px';
                 row.innerHTML = `
-                    <input type="hidden" class="test-id" value="${testId}">
+                    <input type="hidden" class="test-id">
                     <div class="form-row" style="margin-bottom: 12px;">
-                        <div class="form-group" style="margin-bottom: 0; flex: 2;"><input type="text" class="form-input test-title" placeholder="Название теста" value="${title}"></div>
-                        <div class="form-group" style="margin-bottom: 0; flex: 1;"><input type="text" class="form-input test-limit" placeholder="Лимит (напр. 40 мин)" value="${limit}"></div>
-                        <div class="form-group" style="margin-bottom: 0; flex: 1;"><input type="text" class="form-input test-questions" placeholder="Вопросы (напр. 10 шт)" value="${questions}"></div>
+                        <div class="form-group" style="margin-bottom: 0; flex: 2;"><input type="text" class="form-input test-title" placeholder="Название теста"></div>
+                        <div class="form-group" style="margin-bottom: 0; flex: 1;"><input type="text" class="form-input test-limit" placeholder="Лимит (напр. 40 мин)"></div>
+                        <div class="form-group" style="margin-bottom: 0; flex: 1;"><input type="text" class="form-input test-questions" placeholder="Вопросы (напр. 10 шт)"></div>
                     </div>
                     <div class="form-row">
-                        <div class="form-group" style="margin-bottom: 0; flex: 2;"><input type="text" class="form-input test-url" placeholder="URL Google Form / Внешний тест" value="${url}"></div>
+                        <div class="form-group" style="margin-bottom: 0; flex: 2;"><input type="text" class="form-input test-url" placeholder="URL Google Form / Внешний тест"></div>
                         <div class="form-group" style="margin-bottom: 0; flex: 1;">
                             <select class="form-select test-status">
-                                <option value="future" ${status === 'future' ? 'selected' : ''}>В перспективе</option>
-                                <option value="active" ${status === 'active' ? 'selected' : ''}>Активно</option>
-                                <option value="past" ${status === 'past' ? 'selected' : ''}>Завершено</option>
+                                <option value="future">В перспективе</option>
+                                <option value="active">Активно</option>
+                                <option value="past">Завершено</option>
                             </select>
                         </div>
                         <button class="btn-secondary remove-link-btn" style="padding: 12px; color: var(--error); border-color: #333;" title="удалить">✕</button>
                     </div>
                 `;
+                row.querySelector('.test-id').value = testId;
+                row.querySelector('.test-title').value = title || '';
+                row.querySelector('.test-limit').value = limit || '';
+                row.querySelector('.test-questions').value = questions || '';
+                row.querySelector('.test-url').value = url || '';
+                row.querySelector('.test-status').value = status || 'active';
                 row.querySelector('.remove-link-btn').onclick = (e) => { e.preventDefault(); row.remove(); hasUnsavedAdminChanges = true; };
                 document.getElementById('admin-tests-links-container').appendChild(row);
             }
@@ -1931,22 +1970,26 @@
                 const row = document.createElement('div'); row.className = 'course-cp-row card';
                 row.style.marginBottom = '0'; row.style.padding = '16px';
                 row.innerHTML = `
-                    <input type="hidden" class="cp-id" value="${cpId}">
+                    <input type="hidden" class="cp-id">
                     <div class="form-row" style="margin-bottom: 12px;">
-                        <div class="form-group" style="margin-bottom: 0; flex: 2;"><input type="text" class="form-input cp-title" placeholder="Название среза" value="${title}"></div>
-                        <div class="form-group" style="margin-bottom: 0; flex: 2;"><input type="text" class="form-input cp-url" placeholder="URL задания (опц.)" value="${url}"></div>
+                        <div class="form-group" style="margin-bottom: 0; flex: 2;"><input type="text" class="form-input cp-title" placeholder="Название среза"></div>
+                        <div class="form-group" style="margin-bottom: 0; flex: 2;"><input type="text" class="form-input cp-url" placeholder="URL задания (опц.)"></div>
                     </div>
                     <div class="form-row">
                         <div class="form-group" style="margin-bottom: 0; flex: 1;">
                             <select class="form-select cp-status">
-                                <option value="gray" ${status === 'gray' ? 'selected' : ''}>В перспективе</option>
-                                <option value="yellow" ${status === 'yellow' ? 'selected' : ''}>Активно</option>
-                                <option value="green" ${status === 'green' ? 'selected' : ''}>Завершено</option>
+                                <option value="gray">В перспективе</option>
+                                <option value="yellow">Активно</option>
+                                <option value="green">Завершено</option>
                             </select>
                         </div>
                         <button class="btn-secondary remove-link-btn" style="padding: 12px; color: var(--error); border-color: #333;" title="удалить">✕</button>
                     </div>
                 `;
+                row.querySelector('.cp-id').value = cpId;
+                row.querySelector('.cp-title').value = title || '';
+                row.querySelector('.cp-url').value = url || '';
+                row.querySelector('.cp-status').value = status || 'gray';
                 row.querySelector('.remove-link-btn').onclick = (e) => { e.preventDefault(); row.remove(); hasUnsavedAdminChanges = true; };
                 document.getElementById('admin-course-checkpoints-container').appendChild(row);
             }
@@ -2350,9 +2393,11 @@
 
             function createPersonalLinkRow(container, titleCls, urlCls, titleVal = '', urlVal = '') {
                 const row = document.createElement('div'); row.className = 'form-row';
-                row.innerHTML = `<div class="form-group" style="margin-bottom: 0;"><input type="text" class="form-input ${titleCls}" placeholder="Название" value="${titleVal}"></div>
-                                 <div class="form-group" style="margin-bottom: 0;"><input type="text" class="form-input ${urlCls}" placeholder="URL" value="${urlVal}"></div>
+                row.innerHTML = `<div class="form-group" style="margin-bottom: 0;"><input type="text" class="form-input ${titleCls}" placeholder="Название"></div>
+                                 <div class="form-group" style="margin-bottom: 0;"><input type="text" class="form-input ${urlCls}" placeholder="URL"></div>
                                  <button class="btn-secondary remove-link-btn" style="padding: 12px; color: var(--error); border-color: #333;" title="удалить">✕</button>`;
+                row.querySelector('.' + titleCls).value = titleVal || '';
+                row.querySelector('.' + urlCls).value = urlVal || '';
                 row.querySelector('.remove-link-btn').onclick = (e) => { e.preventDefault(); row.remove(); hasUnsavedAdminChanges = true; };
                 container.appendChild(row);
             }
@@ -2429,9 +2474,12 @@
                 const linkDisplay = document.getElementById('admin-skilltree-link-display');
                 const copyBtn = document.getElementById('btn-copy-skilltree');
                 
-                if (treeUrl) {
-                    const finalUrl = `${treeUrl}?student=${selectedStudentUid}&admin=true`;
-                    iframe.src = finalUrl;
+                if (treeUrl && treeUrl.trim()) {
+                    const finalUrl = buildSkillTreeUrl(treeUrl, selectedStudentUid, true);
+                    if (iframe.dataset.loadedUrl !== finalUrl) {
+                        iframe.src = finalUrl;
+                        iframe.dataset.loadedUrl = finalUrl;
+                    }
                     linkDisplay.textContent = `URL: ${finalUrl}`;
                     iframe.parentElement.style.display = 'block';
                     copyBtn.style.display = 'inline-flex';
@@ -2457,7 +2505,10 @@
                         }
                     };
                 } else {
-                    iframe.src = '';
+                    if (iframe.dataset.loadedUrl) {
+                        iframe.src = '';
+                        delete iframe.dataset.loadedUrl;
+                    }
                     linkDisplay.textContent = 'Древо навыков не назначено';
                     iframe.parentElement.style.display = 'none';
                     copyBtn.style.display = 'none';
@@ -2549,15 +2600,21 @@
                         row.style.borderBottom = '1px solid var(--border)';
                         row.style.paddingBottom = '16px';
                         row.innerHTML = `
-                            <input type="hidden" class="cp-id" value="${cp.id}">
+                            <input type="hidden" class="cp-id">
                             <div style="flex: 2; display: flex; flex-direction: column; gap: 8px;">
-                                <div style="color: var(--text-main); font-weight: 500; font-size: 1rem;">${cp.title} <span class="tag ${cp.status}" style="font-size: 0.7rem; margin-left: 8px;">Активно</span></div>
-                                <textarea class="form-input cp-solurl" placeholder="URL решения (через Enter)" rows="2" style="resize: vertical;">${res.student_hw_url || ''}</textarea>
+                                <div class="cp-row-title" style="color: var(--text-main); font-weight: 500; font-size: 1rem;"></div>
+                                <textarea class="form-input cp-solurl" placeholder="URL решения (через Enter)" rows="2" style="resize: vertical;"></textarea>
                             </div>
                             <div style="flex: 3; display: flex; flex-direction: column;">
-                                <textarea class="form-input cp-feedback" placeholder="Обратная связь" rows="3" style="resize: vertical;">${res.feedback || ''}</textarea>
+                                <textarea class="form-input cp-feedback" placeholder="Обратная связь" rows="3" style="resize: vertical;"></textarea>
                             </div>
                         `;
+                        row.querySelector('.cp-id').value = cp.id;
+                        const titleEl = row.querySelector('.cp-row-title');
+                        titleEl.textContent = cp.title || '';
+                        titleEl.insertAdjacentHTML('beforeend', ` <span class="tag ${cp.status}" style="font-size: 0.7rem; margin-left: 8px;">Активно</span>`);
+                        row.querySelector('.cp-solurl').value = res.student_hw_url || '';
+                        row.querySelector('.cp-feedback').value = res.feedback || '';
                         adminCheckpointsContainer.appendChild(row);
                     });
                     
@@ -3019,16 +3076,21 @@
                         </div>
                         <div class="form-group" style="margin-bottom: 12px;">
                             <label style="font-size: 0.85rem;">Вопрос (лицевая сторона)</label>
-                            <textarea class="form-input fc-q-input" rows="2" style="resize: vertical; font-family: monospace;">${card.q}</textarea>
+                            <textarea class="form-input fc-q-input" rows="2" style="resize: vertical; font-family: monospace;"></textarea>
                         </div>
                         <div class="form-group" style="margin-bottom: 0;">
                             <label style="font-size: 0.85rem;">Ответ (обратная сторона)</label>
-                            <textarea class="form-input fc-a-input" rows="2" style="resize: vertical; font-family: monospace;">${card.a}</textarea>
+                            <textarea class="form-input fc-a-input" rows="2" style="resize: vertical; font-family: monospace;"></textarea>
                         </div>
                     `;
-                    
-                    cardDiv.querySelector('.fc-q-input').oninput = (e) => { topic.cards[index].q = e.target.value; hasUnsavedAdminChanges = true; };
-                    cardDiv.querySelector('.fc-a-input').oninput = (e) => { topic.cards[index].a = e.target.value; hasUnsavedAdminChanges = true; };
+
+                    const qInput = cardDiv.querySelector('.fc-q-input');
+                    const aInput = cardDiv.querySelector('.fc-a-input');
+                    qInput.value = card.q || '';
+                    aInput.value = card.a || '';
+
+                    qInput.oninput = (e) => { topic.cards[index].q = e.target.value; hasUnsavedAdminChanges = true; };
+                    aInput.oninput = (e) => { topic.cards[index].a = e.target.value; hasUnsavedAdminChanges = true; };
                     
                     cardDiv.querySelector('.del-card-btn').onclick = () => { topic.cards.splice(index, 1); hasUnsavedAdminChanges = true; renderFcCards(); renderFcTopics(); };
                     cardsListEl.appendChild(cardDiv);
