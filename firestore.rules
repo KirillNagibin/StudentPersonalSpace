@@ -1,0 +1,374 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model (Project: personalstudentpage)
+// ===============================================================
+//
+// Collection: /users/{userId}
+// Document ID: Firebase Auth UID
+// Fields:
+//   - name: string (required on create, 1..200 chars) - Display name
+//   - role: string (required on create, 'admin' | 'student') - Access role (admin-only write)
+//   - course_id: string (optional, <= 100 chars) - Legacy physics course ID
+//   - physics_course_id: string (optional, <= 100 chars) - Assigned physics course ID
+//   - math_course_id: string (optional, <= 100 chars) - Assigned math course ID
+//   - is_individual: bool (optional) - Individual track flag
+//
+// Collection: /courses/{courseId}
+// Document ID: Course identifier or '_global_flashcards_'
+// Fields (regular course):
+//   - start_date: string (optional, <= 50 chars)
+//   - end_date: string (optional, <= 50 chars)
+//   - topic_title: string (optional, <= 500 chars)
+//   - hw_deadline: string (optional, <= 100 chars)
+//   - skill_tree_url: string (optional, <= 2048 chars)
+//   - lesson_link: string (optional, <= 2048 chars)
+//   - allowed_flashcards: string (optional, <= 5000 chars)
+//   - theory_links: list (optional, <= 100 items)
+//   - hw_links: list (optional, <= 100 items)
+//   - reference_links: list (optional, <= 100 items)
+//   - tests_list: list (optional, <= 200 items)
+//   - checkpoints_list: list (optional, <= 200 items)
+// Fields ('_global_flashcards_'):
+//   - json_data: string (required, <= 900000 chars) - Serialized flashcards JSON
+//
+// Collection: /students_progress/{userId}
+// Document ID: Firebase Auth UID of the student
+// Fields:
+//   - pending_hw: list (optional, student append-only <= 50 items, admin <= 100 items)
+//       Each student-submitted item:
+//         { id: string (1..64), topic: string (1..300),
+//           file_urls: list<http(s) URL> (1..20 items, joined <= 20000 chars),
+//           timestamp: int (> 0) }
+//   - physics: map (optional, <= 30 keys)
+//       - tests_results: map (student append-only, <= 200 entries;
+//           key: string 1..100 chars;
+//           value: string 1..50 chars OR int/float 0..100)
+//       - archive_hw, archive_topics, checkpoints_results, personal_*: admin-only
+//   - math: map (optional, <= 30 keys; same structure as physics)
+//   - Legacy flat physics fields at root (optional): admin-only read/write,
+//       never modifiable by students
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Core Auth & Role Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function hasCurrentUserDoc() {
+      return isAuthenticated() &&
+             exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function getCurrentUserData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    // Safely checks whether the authenticated user has role == 'admin' in /users/{uid}.
+    // Note: Role cannot be modified by non-admins because students have no write access to /users.
+    function isAdmin() {
+      return hasCurrentUserDoc() &&
+             getCurrentUserData().get('role', '') == 'admin';
+    }
+
+    function hasCourseAssignment(userData, courseId) {
+      return userData.get('course_id', '') == courseId ||
+             userData.get('physics_course_id', '') == courseId ||
+             userData.get('math_course_id', '') == courseId;
+    }
+
+    function isAssignedCourse(courseId) {
+      return isAuthenticated() &&
+             courseId is string &&
+             courseId.size() > 0 &&
+             hasCurrentUserDoc() &&
+             hasCourseAssignment(getCurrentUserData(), courseId);
+    }
+
+    // ===============================================================
+    // Generic Validation Helpers
+    // ===============================================================
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function isValidOptionalString(data, field, maxLen) {
+      return !(field in data) ||
+             (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidOptionalList(data, field, maxSize) {
+      return !(field in data) ||
+             (data[field] is list && data[field].size() <= maxSize);
+    }
+
+    function isValidOptionalMap(data, field, maxSize) {
+      return !(field in data) ||
+             (data[field] is map && data[field].size() <= maxSize);
+    }
+
+    function isValidOptionalBool(data, field) {
+      return !(field in data) || data[field] is bool;
+    }
+
+    // ===============================================================
+    // Domain Validators: /users/{userId}
+    // ===============================================================
+
+    function isValidUser(data) {
+      return data is map &&
+             data.size() <= 20 &&
+             isValidOptionalString(data, 'name', 200) &&
+             (!('role' in data) || data.role in ['admin', 'student']) &&
+             isValidOptionalString(data, 'course_id', 100) &&
+             isValidOptionalString(data, 'physics_course_id', 100) &&
+             isValidOptionalString(data, 'math_course_id', 100) &&
+             isValidOptionalBool(data, 'is_individual');
+    }
+
+    // ===============================================================
+    // Domain Validators: /courses/{courseId}
+    // ===============================================================
+
+    function isValidCourse(courseId, data) {
+      return data is map &&
+             (
+               (courseId == '_global_flashcards_' &&
+                data.keys().hasOnly(['json_data']) &&
+                data.keys().hasAll(['json_data']) &&
+                data.json_data is string &&
+                data.json_data.size() <= 900000) ||
+               (courseId != '_global_flashcards_' &&
+                data.size() <= 30 &&
+                isValidOptionalString(data, 'start_date', 50) &&
+                isValidOptionalString(data, 'end_date', 50) &&
+                isValidOptionalString(data, 'topic_title', 500) &&
+                isValidOptionalString(data, 'hw_deadline', 100) &&
+                isValidOptionalString(data, 'skill_tree_url', 2048) &&
+                isValidOptionalString(data, 'lesson_link', 2048) &&
+                isValidOptionalString(data, 'allowed_flashcards', 5000) &&
+                isValidOptionalList(data, 'theory_links', 100) &&
+                isValidOptionalList(data, 'hw_links', 100) &&
+                isValidOptionalList(data, 'reference_links', 100) &&
+                isValidOptionalList(data, 'tests_list', 200) &&
+                isValidOptionalList(data, 'checkpoints_list', 200))
+             );
+    }
+
+    // ===============================================================
+    // Domain Validators: /students_progress/{userId}
+    // ===============================================================
+
+    // Validates a single pending_hw object submitted by a student.
+    // Joining file_urls with ' ' ensures every element is a string, prevents
+    // non-HTTP(S) schemes (e.g. javascript:), and caps total URL payload size.
+    function isValidPendingHwItem(item) {
+      return item is map &&
+             item.keys().hasOnly(['id', 'topic', 'file_urls', 'timestamp']) &&
+             item.keys().hasAll(['id', 'topic', 'file_urls', 'timestamp']) &&
+             item.id is string &&
+             item.id.size() > 0 &&
+             item.id.size() <= 64 &&
+             item.topic is string &&
+             item.topic.size() > 0 &&
+             item.topic.size() <= 300 &&
+             item.file_urls is list &&
+             item.file_urls.size() >= 1 &&
+             item.file_urls.size() <= 20 &&
+             item.file_urls.join(' ').size() <= 20000 &&
+             item.file_urls.join(' ').matches('^https?://[^ ]+( https?://[^ ]+)*$') &&
+             item.timestamp is int &&
+             item.timestamp > 0;
+    }
+
+    // Append-only pending_hw list update (both arguments guaranteed to be lists).
+    // Prevents shrinking, modifying existing items, or appending more than 1 item.
+    function isValidPendingHwListUpdate(oldList, newList) {
+      let oldSize = oldList.size();
+      let newSize = newList.size();
+      return newSize <= 50 &&
+             newSize >= oldSize &&
+             newSize <= oldSize + 1 &&
+             (
+               // Idempotent no-op (e.g. arrayUnion of an already-present item)
+               (newSize == oldSize && newList == oldList) ||
+               // First item added when pending_hw was previously absent or empty
+               (oldSize == 0 && newSize == 1 && isValidPendingHwItem(newList[0])) ||
+               // Exactly one new valid item appended at the end; existing items intact
+               (oldSize > 0 &&
+                newSize == oldSize + 1 &&
+                newList[0:oldSize] == oldList &&
+                isValidPendingHwItem(newList[oldSize]))
+             );
+    }
+
+    function isValidTestId(testId) {
+      return testId is string && testId.size() > 0 && testId.size() <= 100;
+    }
+
+    function isValidTestScore(score) {
+      return (score is string && score.size() > 0 && score.size() <= 50) ||
+             ((score is int || score is float) && score >= 0 && score <= 100);
+    }
+
+    // Append-only transition on tests_results (both arguments guaranteed to be maps).
+    // Students cannot overwrite or delete existing scores and may add at most 1 new testId.
+    function isValidTestsResultsTransition(oldTests, newTests, allowNoOp) {
+      let diff = newTests.diff(oldTests);
+      let addedKeysList = newTests.keys().removeAll(oldTests.keys());
+      return newTests.size() <= 200 &&
+             diff.changedKeys().size() == 0 &&
+             diff.removedKeys().size() == 0 &&
+             diff.addedKeys().size() <= 1 &&
+             (
+               (allowNoOp && addedKeysList.size() == 0) ||
+               (addedKeysList.size() == 1 &&
+                isValidTestId(addedKeysList[0]) &&
+                isValidTestScore(newTests[addedKeysList[0]]))
+             );
+    }
+
+    // Brand-new subject map ('physics' or 'math') containing only tests_results with 1 score.
+    function isValidNewSubjectTestsMap(subjectMap) {
+      return subjectMap is map &&
+             subjectMap.keys().hasOnly(['tests_results']) &&
+             subjectMap.keys().hasAll(['tests_results']) &&
+             subjectMap.tests_results is map &&
+             isValidTestsResultsTransition({}, subjectMap.tests_results, false);
+    }
+
+    // Update to an existing subject map modifying ONLY tests_results (oldSub & newSub are maps).
+    function isValidExistingSubjectTestsUpdate(oldSub, newSub) {
+      let oldTests = ('tests_results' in oldSub && oldSub.tests_results is map)
+                       ? oldSub.tests_results : {};
+      return newSub.diff(oldSub).affectedKeys().hasOnly(['tests_results']) &&
+             'tests_results' in newSub &&
+             newSub.tests_results is map &&
+             isValidTestsResultsTransition(oldTests, newSub.tests_results, 'tests_results' in oldSub);
+    }
+
+    // Student CREATE on /students_progress/{userId}:
+    // Only pending_hw (1 item) OR physics.tests_results (1 score) OR math.tests_results (1 score).
+    function isValidStudentProgressCreate() {
+      let data = request.resource.data;
+      return (
+        (data.keys().hasOnly(['pending_hw']) &&
+         data.keys().hasAll(['pending_hw']) &&
+         data.pending_hw is list &&
+         data.pending_hw.size() == 1 &&
+         isValidPendingHwItem(data.pending_hw[0])) ||
+        (data.keys().hasOnly(['physics']) &&
+         data.keys().hasAll(['physics']) &&
+         isValidNewSubjectTestsMap(data.physics)) ||
+        (data.keys().hasOnly(['math']) &&
+         data.keys().hasAll(['math']) &&
+         isValidNewSubjectTestsMap(data.math))
+      );
+    }
+
+    function isValidStudentPendingHwUpdate() {
+      let oldList = ('pending_hw' in resource.data && resource.data.pending_hw is list)
+                      ? resource.data.pending_hw : [];
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pending_hw']) &&
+             'pending_hw' in request.resource.data &&
+             request.resource.data.pending_hw is list &&
+             isValidPendingHwListUpdate(oldList, request.resource.data.pending_hw);
+    }
+
+    function isValidStudentSubjectTestsUpdate(subject) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly([subject]) &&
+             subject in request.resource.data &&
+             request.resource.data[subject] is map &&
+             (
+               (subject in resource.data &&
+                resource.data[subject] is map &&
+                isValidExistingSubjectTestsUpdate(resource.data[subject], request.resource.data[subject])) ||
+               (!(subject in resource.data) &&
+                isValidNewSubjectTestsMap(request.resource.data[subject]))
+             );
+    }
+
+    // Student UPDATE on /students_progress/{userId}:
+    // Exactly one of: append to pending_hw, add physics test score, or add math test score.
+    function isValidStudentProgressUpdate() {
+      return isValidStudentPendingHwUpdate() ||
+             isValidStudentSubjectTestsUpdate('physics') ||
+             isValidStudentSubjectTestsUpdate('math');
+    }
+
+    // Admin progress validator (permits all admin workflows including legacy root fields,
+    // arrayRemove on pending_hw, and deleteField on tests_results / checkpoints_results).
+    function isValidAdminProgress(data) {
+      return data is map &&
+             data.size() <= 30 &&
+             isValidOptionalList(data, 'pending_hw', 100) &&
+             isValidOptionalMap(data, 'physics', 30) &&
+             isValidOptionalMap(data, 'math', 30);
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // /users/{userId}:
+    // - Admin: full read (get/list) and write (create/update/delete)
+    // - Student: get own profile only; no list, no write (prevents role/course tampering)
+    match /users/{userId} {
+      allow get: if isOwner(userId) || isAdmin();
+      allow list: if isAdmin();
+      allow create: if isAdmin() &&
+                       hasRequiredFields(['name', 'role']) &&
+                       request.resource.data.name is string &&
+                       request.resource.data.name.size() > 0 &&
+                       isValidUser(request.resource.data);
+      allow update: if isAdmin() && isValidUser(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // /courses/{courseId}:
+    // - Admin: full read (get/list) and write (create/update/delete)
+    // - Student: get '_global_flashcards_' or an assigned course only; no list, no write
+    match /courses/{courseId} {
+      allow get: if (isAuthenticated() && courseId == '_global_flashcards_') ||
+                    isAdmin() ||
+                    isAssignedCourse(courseId);
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidCourse(courseId, request.resource.data);
+      allow update: if isAdmin() && isValidCourse(courseId, request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    // /students_progress/{userId}:
+    // - Admin: full read (get/list) and write (create/update/delete)
+    // - Student: get own doc; create/update own doc strictly limited to
+    //            (a) appending 1 valid pending_hw item, or
+    //            (b) adding 1 new test score under physics.tests_results or math.tests_results.
+    //            No list, no delete.
+    match /students_progress/{userId} {
+      allow get: if isOwner(userId) || isAdmin();
+      allow list: if isAdmin();
+      allow create: if (isOwner(userId) && isValidStudentProgressCreate()) ||
+                       (isAdmin() && isValidAdminProgress(request.resource.data));
+      allow update: if (isOwner(userId) && isValidStudentProgressUpdate()) ||
+                       (isAdmin() && isValidAdminProgress(request.resource.data));
+      allow delete: if isAdmin();
+    }
+
+    // Explicit default-deny catch-all for all other collections and subcollections
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
