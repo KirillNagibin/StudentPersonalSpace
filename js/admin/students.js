@@ -14,7 +14,7 @@ import {
     arrayRemove
 } from '../firebase-config.js';
 import { state } from '../state.js';
-import { buildSkillTreeUrl, hasTestScore } from '../ui.js';
+import { buildSkillTreeUrl, hasTestScore, escapeHtml } from '../ui.js';
 
 export function setupAdminStudents() {
     const studentSelector = document.getElementById('admin-student-selector');
@@ -80,17 +80,17 @@ export function setupAdminStudents() {
             const item = document.createElement('div');
             item.style.cssText = "display: flex; justify-content: space-between; align-items: center; padding: 12px; background: rgba(0,0,0,0.2); border: 1px solid var(--border); border-radius: 8px;";
             const d = new Date(hw.timestamp).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-            const urlsHtml = (hw.file_urls || []).map((u, j) => `<a href="${u}" class="pdf-link" target="_blank" style="font-size: 0.8rem; margin-right: 12px;">Файл ${j + 1}</a>`).join('');
+            const urlsHtml = (hw.file_urls || []).map((u, j) => `<a href="${escapeHtml(u)}" class="pdf-link" target="_blank" style="font-size: 0.8rem; margin-right: 12px;">Файл ${j + 1}</a>`).join('');
 
             item.innerHTML = `
                 <div style="flex:1;">
-                    <div style="font-weight: 500;">Тема: <span style="color: var(--accent);">${hw.topic}</span></div>
-                    <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 4px;">Отправлено: ${d}</div>
+                    <div style="font-weight: 500;">Тема: <span style="color: var(--accent);">${escapeHtml(hw.topic)}</span></div>
+                    <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 4px;">Отправлено: ${escapeHtml(d)}</div>
                     <div style="margin-top: 8px;">${urlsHtml}</div>
                 </div>
                 <div style="display: flex; gap: 8px;">
-                    <button class="btn-primary btn-eval-pending" data-id="${hw.id}" style="padding: 6px 12px; font-size: 0.85rem;">Оценить</button>
-                    <button class="btn-danger btn-delete-pending" data-id="${hw.id}" style="padding: 6px 12px; font-size: 0.85rem;">Удалить</button>
+                    <button class="btn-primary btn-eval-pending" data-id="${escapeHtml(hw.id)}" style="padding: 6px 12px; font-size: 0.85rem;">Оценить</button>
+                    <button class="btn-danger btn-delete-pending" data-id="${escapeHtml(hw.id)}" style="padding: 6px 12px; font-size: 0.85rem;">Удалить</button>
                 </div>
             `;
             list.appendChild(item);
@@ -161,9 +161,9 @@ export function setupAdminStudents() {
             row.style.cssText = 'display: flex; justify-content: space-between; align-items: center; padding: 12px; background: var(--bg-hover); border-radius: 6px; border: 1px solid var(--border);';
             row.innerHTML = `
                 <div style="flex: 1; font-size: 0.9rem;">
-                    <strong style="color: var(--text-main); font-size: 1rem;">${t.title}</strong>
+                    <strong style="color: var(--text-main); font-size: 1rem;">${escapeHtml(t.title)}</strong>
                     <div style="color: var(--text-muted); margin-top: 4px;">URL: ${t.material_url ? 'Да' : 'Нет'}</div>
-                    <div style="color: var(--text-muted); margin-top: 4px; white-space: pre-wrap; line-height: 1.4;">Заметки: ${t.notes || '—'}</div>
+                    <div style="color: var(--text-muted); margin-top: 4px; white-space: pre-wrap; line-height: 1.4;">Заметки: ${escapeHtml(t.notes || '—')}</div>
                 </div>
                 <div style="display: flex; gap: 8px;">
                     <button class="btn-secondary edit-t-btn" data-index="${originalIndex}" style="padding: 6px 12px; font-size: 0.85rem;">Изменить</button>
@@ -207,8 +207,8 @@ export function setupAdminStudents() {
             row.style.cssText = 'display: flex; justify-content: space-between; align-items: center; padding: 12px; background: var(--bg-hover); border-radius: 6px; border: 1px solid var(--border);';
             row.innerHTML = `
                 <div style="flex: 1; font-size: 0.9rem;">
-                    <strong style="color: var(--text-main); font-size: 1rem;">${h.hw_title}</strong>
-                    <div style="color: var(--text-muted); margin-top: 4px; white-space: pre-wrap; line-height: 1.4;">Оценка: ${h.feedback || '—'}</div>
+                    <strong style="color: var(--text-main); font-size: 1rem;">${escapeHtml(h.hw_title)}</strong>
+                    <div style="color: var(--text-muted); margin-top: 4px; white-space: pre-wrap; line-height: 1.4;">Оценка: ${escapeHtml(h.feedback || '—')}</div>
                 </div>
                 <div style="display: flex; gap: 8px;">
                     <button class="btn-secondary edit-h-btn" data-index="${originalIndex}" style="padding: 6px 12px; font-size: 0.85rem;">Изменить</button>
@@ -259,7 +259,7 @@ export function setupAdminStudents() {
 
         const isInd = state.adminRawUserData.is_individual === true;
         document.getElementById('admin-change-student-ind').checked = isInd;
-        document.getElementById('current-student-course-display').innerHTML = (courseId || 'Не назначен') + (isInd ? ' <span class="tag green" style="font-size: 0.7rem; margin-left: 8px;">Индивидуально</span>' : '');
+        document.getElementById('current-student-course-display').innerHTML = escapeHtml(courseId || 'Не назначен') + (isInd ? ' <span class="tag green" style="font-size: 0.7rem; margin-left: 8px;">Индивидуально</span>' : '');
         document.getElementById('admin-change-student-course').value = courseId || '';
 
         let courseData = null;
@@ -364,16 +364,16 @@ export function setupAdminStudents() {
 
                 let resetBtnHtml = '';
                 if (hasScore) {
-                    resetBtnHtml = `<button class="btn-secondary admin-reset-test-btn" data-testid="${test.id}" style="padding: 4px 10px; font-size: 0.8rem; border-color: var(--error); color: var(--error); margin-left: 12px; transition: all 0.2s;">Сбросить</button>`;
+                    resetBtnHtml = `<button class="btn-secondary admin-reset-test-btn" data-testid="${escapeHtml(test.id)}" style="padding: 4px 10px; font-size: 0.8rem; border-color: var(--error); color: var(--error); margin-left: 12px; transition: all 0.2s;">Сбросить</button>`;
                 }
 
                 row.innerHTML = `
                     <div style="flex: 2;">
-                        <div style="color: var(--text-main); font-weight: 500; font-size: 1rem;">${test.title}</div>
+                        <div style="color: var(--text-main); font-weight: 500; font-size: 1rem;">${escapeHtml(test.title)}</div>
                     </div>
                     <div style="flex: 1; text-align: right; display: flex; justify-content: flex-end; align-items: center;">
                         <span style="font-weight: 600; font-size: 1.1rem; color: ${hasScore ? 'var(--accent)' : 'var(--text-muted)'};">
-                            Результат: ${displayScore}
+                            Результат: ${escapeHtml(displayScore)}
                         </span>
                         ${resetBtnHtml}
                     </div>

@@ -1,5 +1,6 @@
 import { db, doc, getDoc, setDoc, collection, getDocs } from '../firebase-config.js';
 import { state } from '../state.js';
+import { escapeHtml } from '../ui.js';
 import { renderCourseFcCheckboxes, isAdminFlashcardsLoaded } from './flashcards.js';
 
 function createTheoryLinkRow(title = '', url = '') {
@@ -122,7 +123,7 @@ export async function fetchCoursesForSelects() {
         coursesSnap.forEach(c => {
             if (c.id !== '_global_flashcards_') {
                 courseIds.push(c.id);
-                optionsHtml += `<option value="${c.id}">${c.id}</option>`;
+                optionsHtml += `<option value="${escapeHtml(c.id)}">${escapeHtml(c.id)}</option>`;
             }
         });
 
@@ -318,16 +319,34 @@ export function setupAdminCourses() {
 
     document.getElementById('admin-create-course-ui').onclick = () => {
         document.getElementById('new-course-id-input').value = '';
+        document.getElementById('course-create-error').textContent = '';
         document.getElementById('course-create-modal').classList.add('active');
         document.getElementById('new-course-id-input').focus();
     };
 
     document.getElementById('confirm-create-course').onclick = async () => {
         const newId = document.getElementById('new-course-id-input').value.trim();
+        const errEl = document.getElementById('course-create-error');
         const adminCourseSelect = document.getElementById('admin-course-id');
         const statusMsg = document.getElementById('admin-save-status');
 
-        if (!newId) return;
+        errEl.textContent = '';
+        if (!newId) {
+            errEl.textContent = 'Введите название или ID курса.';
+            return;
+        }
+        if (newId.includes('/')) {
+            errEl.textContent = 'Название курса не может содержать символ "/".';
+            return;
+        }
+        if (newId === '_global_flashcards_' || newId === '.' || newId === '..') {
+            errEl.textContent = 'Это системное имя, выберите другое название.';
+            return;
+        }
+        if (newId.length > 100) {
+            errEl.textContent = 'Название курса слишком длинное (максимум 100 символов).';
+            return;
+        }
 
         document.getElementById('course-create-modal').classList.remove('active');
 

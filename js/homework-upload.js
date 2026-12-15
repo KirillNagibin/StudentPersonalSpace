@@ -1,6 +1,9 @@
 import { auth, db, doc, setDoc, arrayUnion, GAS_WEB_APP_URL } from './firebase-config.js';
 import { state } from './state.js';
 
+const MAX_TOPIC_LEN = 300;
+const MAX_FILES_PER_SUBMISSION = 20;
+
 function inferMimeType(file) {
     if (file.type) return file.type;
     const ext = (file.name.split('.').pop() || '').toLowerCase();
@@ -146,7 +149,12 @@ export function setupHomeworkUpload() {
 
     function handleFilesSelect(files) {
         const rejected = [];
+        let limitExceeded = false;
         Array.from(files).forEach(file => {
+            if (state.studentFilesQueue.length >= MAX_FILES_PER_SUBMISSION) {
+                limitExceeded = true;
+                return;
+            }
             const mime = inferMimeType(file);
             const isImage = mime.startsWith('image/');
             const maxLimit = isImage ? 25 * 1024 * 1024 : 10 * 1024 * 1024;
@@ -157,8 +165,11 @@ export function setupHomeworkUpload() {
             state.studentFilesQueue.push(file);
         });
         if (hwStatus) {
-            if (rejected.length > 0) {
-                hwStatus.textContent = `Не добавлены слишком большие файлы: ${rejected.join(', ')}`;
+            const messages = [];
+            if (rejected.length > 0) messages.push(`Слишком большие файлы не добавлены: ${rejected.join(', ')}`);
+            if (limitExceeded) messages.push(`Можно прикрепить не более ${MAX_FILES_PER_SUBMISSION} файлов за одну отправку.`);
+            if (messages.length > 0) {
+                hwStatus.textContent = messages.join(' ');
                 hwStatus.style.color = "var(--error)";
             } else {
                 hwStatus.textContent = '';
@@ -186,7 +197,9 @@ export function setupHomeworkUpload() {
             if (state.isUploadingHw) return;
             const topicName = document.getElementById('student-hw-topic').value.trim();
             if (!topicName) { hwStatus.textContent = "Укажите тему задания."; hwStatus.style.color = "var(--error)"; return; }
+            if (topicName.length > MAX_TOPIC_LEN) { hwStatus.textContent = `Тема задания слишком длинная (максимум ${MAX_TOPIC_LEN} символов).`; hwStatus.style.color = "var(--error)"; return; }
             if (state.studentFilesQueue.length === 0) { hwStatus.textContent = "Прикрепите хотя бы один файл."; hwStatus.style.color = "var(--error)"; return; }
+            if (state.studentFilesQueue.length > MAX_FILES_PER_SUBMISSION) { hwStatus.textContent = `Можно отправить не более ${MAX_FILES_PER_SUBMISSION} файлов за один раз.`; hwStatus.style.color = "var(--error)"; return; }
             if (!auth.currentUser) { hwStatus.textContent = "Сессия истекла. Перезайдите в кабинет."; hwStatus.style.color = "var(--error)"; return; }
 
             const filesToUpload = [...state.studentFilesQueue];

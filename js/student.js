@@ -1,6 +1,6 @@
 import { db, doc, getDoc, setDoc, onSnapshot } from './firebase-config.js';
 import { state } from './state.js';
-import { buildSkillTreeUrl, hasTestScore, setStudentSubjectUI, createSafeLinkElement } from './ui.js';
+import { buildSkillTreeUrl, hasTestScore, setStudentSubjectUI, createSafeLinkElement, escapeHtml } from './ui.js';
 
 export function setupStudentLogic() {
     // Переключение предметов ученика
@@ -92,9 +92,9 @@ export function renderArchive() {
             let matUrl = '-';
             if (t.material_url) {
                 const urls = t.material_url.split(/\s+/).filter(Boolean);
-                matUrl = urls.map((u, i) => `<a href="${u}" class="pdf-link" target="_blank">${urls.length > 1 ? 'Материал ' + (i + 1) : 'Материал'}</a>`).join('<br>');
+                matUrl = urls.map((u, i) => `<a href="${escapeHtml(u)}" class="pdf-link" target="_blank">${urls.length > 1 ? 'Материал ' + (i + 1) : 'Материал'}</a>`).join('<br>');
             }
-            htmlStr += `<tr><td>${t.title || '-'}</td><td>${matUrl}</td><td style="white-space: pre-wrap; line-height: 1.4;">${t.notes || '-'}</td></tr>`;
+            htmlStr += `<tr><td>${escapeHtml(t.title || '-')}</td><td>${matUrl}</td><td style="white-space: pre-wrap; line-height: 1.4;">${escapeHtml(t.notes || '-')}</td></tr>`;
         });
         topicsContainer.innerHTML = htmlStr;
     }
@@ -120,7 +120,7 @@ export function renderArchive() {
                     if (c.status === 'gray') {
                         hwLink = `<span style="color: var(--text-muted); font-size: 0.85rem; cursor: not-allowed;" title="Пока недоступно">Задание</span>`;
                     } else {
-                        hwLink = hwUrls.map((u, i) => `<a href="${u}" class="pdf-link" target="_blank" style="font-size: 0.85rem;">Задание${hwUrls.length > 1 ? ' ' + (i + 1) : ''}</a>`).join('<br>');
+                        hwLink = hwUrls.map((u, i) => `<a href="${escapeHtml(u)}" class="pdf-link" target="_blank" style="font-size: 0.85rem;">Задание${hwUrls.length > 1 ? ' ' + (i + 1) : ''}</a>`).join('<br>');
                     }
                 }
             }
@@ -129,11 +129,11 @@ export function renderArchive() {
             if (res.student_hw_url) {
                 const solUrls = res.student_hw_url.split(/\s+/).filter(Boolean);
                 if (solUrls.length > 0) {
-                    solLink = solUrls.map((u, i) => `<a href="${u}" class="pdf-link" target="_blank" style="font-size: 0.85rem; color: var(--text-muted);">Решение${solUrls.length > 1 ? ' ' + (i + 1) : ''}</a>`).join('<br>');
+                    solLink = solUrls.map((u, i) => `<a href="${escapeHtml(u)}" class="pdf-link" target="_blank" style="font-size: 0.85rem; color: var(--text-muted);">Решение${solUrls.length > 1 ? ' ' + (i + 1) : ''}</a>`).join('<br>');
                 }
             }
 
-            htmlStr += `<tr><td>${c.title || '-'}</td><td>${hwLink}</td><td>${badge}</td><td>${solLink}</td><td style="white-space: pre-wrap; line-height: 1.4;">${res.feedback || '-'}</td></tr>`;
+            htmlStr += `<tr><td>${escapeHtml(c.title || '-')}</td><td>${hwLink}</td><td>${badge}</td><td>${solLink}</td><td style="white-space: pre-wrap; line-height: 1.4;">${escapeHtml(res.feedback || '-')}</td></tr>`;
         });
         checkContainer.innerHTML = htmlStr;
     }
@@ -145,18 +145,18 @@ export function renderArchive() {
     } else {
         let htmlStr = '';
         hws.forEach(h => {
-            let taskUrl = h.hw_title || '-';
+            let taskUrl = escapeHtml(h.hw_title || '-');
             if (h.hw_url) {
                 const urls = h.hw_url.split(/\s+/).filter(Boolean);
-                taskUrl = urls.map((u, i) => `<a href="${u}" class="pdf-link" target="_blank">${h.hw_title || 'Задание'} ${urls.length > 1 ? (i + 1) : ''}</a>`).join('<br>');
+                taskUrl = urls.map((u, i) => `<a href="${escapeHtml(u)}" class="pdf-link" target="_blank">${escapeHtml(h.hw_title || 'Задание')} ${urls.length > 1 ? (i + 1) : ''}</a>`).join('<br>');
             }
 
             let solUrl = '-';
             if (h.student_hw_url) {
                 const urls = h.student_hw_url.split(/\s+/).filter(Boolean);
-                solUrl = urls.map((u, i) => `<a href="${u}" class="pdf-link" style="color: var(--text-muted);" target="_blank">Решение ${urls.length > 1 ? (i + 1) : ''}</a>`).join('<br>');
+                solUrl = urls.map((u, i) => `<a href="${escapeHtml(u)}" class="pdf-link" style="color: var(--text-muted);" target="_blank">Решение ${urls.length > 1 ? (i + 1) : ''}</a>`).join('<br>');
             }
-            htmlStr += `<tr><td>${taskUrl}</td><td>${solUrl}</td><td style="white-space: pre-wrap; line-height: 1.4;">${h.feedback || '-'}</td></tr>`;
+            htmlStr += `<tr><td>${taskUrl}</td><td>${solUrl}</td><td style="white-space: pre-wrap; line-height: 1.4;">${escapeHtml(h.feedback || '-')}</td></tr>`;
         });
         hwContainer.innerHTML = htmlStr;
     }
@@ -373,14 +373,15 @@ export function renderTests() {
             testUrl = `${testUrl}${separator}uid=${state.currentUserUid}&test_id=${test.id}`;
         }
 
-        const detailsText = [test.limit, test.questions].filter(Boolean).join('<br>');
+        const safeTitle = escapeHtml(test.title || '');
+        const detailsText = [test.limit, test.questions].filter(Boolean).map(escapeHtml).join('<br>');
 
         if (test.status === 'future') {
             card.style.opacity = '0.5';
             card.style.pointerEvents = 'none';
             card.innerHTML = `
                 <div>
-                    <h3 style="margin: 0 0 12px 0; font-size: 1.3rem;">${test.title}</h3>
+                    <h3 style="margin: 0 0 12px 0; font-size: 1.3rem;">${safeTitle}</h3>
                     <p style="font-size: 0.95rem; color: var(--text-muted); margin-bottom: 12px; line-height: 1.5;">${detailsText}</p>
                 </div>
                 <div style="margin-top: auto; color: var(--text-muted); font-weight: bold; font-size: 1rem; padding-top: 20px; border-top: 1px solid var(--border);">В перспективе</div>
@@ -390,17 +391,17 @@ export function renderTests() {
                 card.style.opacity = '0.7';
                 card.innerHTML = `
                     <div>
-                        <h3 style="margin: 0 0 12px 0; font-size: 1.3rem;">${test.title}</h3>
+                        <h3 style="margin: 0 0 12px 0; font-size: 1.3rem;">${safeTitle}</h3>
                         <p style="font-size: 0.95rem; color: var(--text-muted); margin-bottom: 12px; line-height: 1.5;">${detailsText}</p>
                         <p style="font-size: 0.95rem; color: var(--text-muted);">Завершено</p>
                     </div>
-                    <div style="margin-top: auto; color: var(--accent); font-weight: bold; font-size: 1.2rem; padding-top: 20px; border-top: 1px solid var(--border);">Результат: ${score}</div>
+                    <div style="margin-top: auto; color: var(--accent); font-weight: bold; font-size: 1.2rem; padding-top: 20px; border-top: 1px solid var(--border);">Результат: ${escapeHtml(score)}</div>
                 `;
             } else {
                 card.style.borderLeft = '5px solid var(--accent)';
                 card.innerHTML = `
                     <div>
-                        <h3 style="margin: 0 0 12px 0; font-size: 1.3rem;">${test.title}</h3>
+                        <h3 style="margin: 0 0 12px 0; font-size: 1.3rem;">${safeTitle}</h3>
                         <p style="font-size: 0.95rem; color: var(--text-muted); margin-bottom: 12px; line-height: 1.5;">${detailsText}</p>
                     </div>
                     <button class="start-test-btn" style="background: var(--text-main); color: var(--bg-main); border: none; padding: 14px 20px; border-radius: 6px; font-weight: 600; font-size: 1rem; cursor: pointer; width: 100%; margin-top: 20px;">Начать тест</button>
@@ -409,12 +410,12 @@ export function renderTests() {
             }
         } else if (test.status === 'past') {
             card.style.opacity = '0.7';
-            const displayScore = hasScore ? `Результат: ${score}` : 'Нет результата';
+            const displayScore = hasScore ? `Результат: ${escapeHtml(score)}` : 'Нет результата';
             const scoreColor = hasScore ? 'var(--text-main)' : 'var(--text-muted)';
 
             card.innerHTML = `
                 <div>
-                    <h3 style="margin: 0 0 12px 0; font-size: 1.3rem;">${test.title}</h3>
+                    <h3 style="margin: 0 0 12px 0; font-size: 1.3rem;">${safeTitle}</h3>
                     <p style="font-size: 0.95rem; color: var(--text-muted); margin-bottom: 12px; line-height: 1.5;">${detailsText}</p>
                     <p style="font-size: 0.95rem; color: var(--text-muted);">Завершено</p>
                 </div>
