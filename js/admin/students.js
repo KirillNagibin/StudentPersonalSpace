@@ -784,6 +784,149 @@ export function setupAdminStudents() {
         container.appendChild(row);
     }
 
+    let adminStudentsRoster = [];
+    let rosterFilter = 'all';
+    let rosterSearch = '';
+
+    function getStudentInitials(name) {
+        const clean = (name || '').trim();
+        if (!clean) return 'УЧ';
+        const parts = clean.split(/\s+/);
+        if (parts.length > 1) return (parts[0][0] + parts[1][0]).toUpperCase();
+        return clean.substring(0, 2).toUpperCase();
+    }
+
+    function getStudentSubjectMeta(data) {
+        const physCourse = data?.physics_course_id || data?.course_id || '';
+        const mathCourse = data?.math_course_id || '';
+        const hasPhys = Boolean(physCourse);
+        const hasMath = Boolean(mathCourse);
+        let subjClass = 'subj-none';
+        if (hasPhys && hasMath) subjClass = 'subj-both';
+        else if (hasPhys) subjClass = 'subj-physics';
+        else if (hasMath) subjClass = 'subj-math';
+        return { physCourse, mathCourse, hasPhys, hasMath, subjClass };
+    }
+
+    function updateEditorStudentHeader() {
+        const data = state.adminRawUserData || {};
+        const nameEl = document.getElementById('editor-student-name');
+        const avatarEl = document.getElementById('editor-student-avatar');
+        const { subjClass } = getStudentSubjectMeta(data);
+        if (nameEl) nameEl.textContent = data.name || 'Без имени';
+        if (avatarEl) {
+            avatarEl.textContent = getStudentInitials(data.name);
+            if (subjClass === 'subj-physics') avatarEl.style.background = '#2196F3';
+            else if (subjClass === 'subj-math') avatarEl.style.background = '#4CAF50';
+            else if (subjClass === 'subj-both') avatarEl.style.background = 'linear-gradient(135deg, #2196F3 0%, #4CAF50 100%)';
+            else avatarEl.style.background = '#555';
+        }
+    }
+
+    function renderStudentsRoster() {
+        const grid = document.getElementById('admin-students-grid');
+        const countEl = document.getElementById('admin-roster-count');
+        if (!grid) return;
+
+        const q = rosterSearch.trim().toLowerCase();
+        const filtered = adminStudentsRoster.filter(({ data, pendingCount }) => {
+            const { physCourse, mathCourse, hasPhys, hasMath } = getStudentSubjectMeta(data);
+            if (rosterFilter === 'pending' && pendingCount <= 0) return false;
+            if (rosterFilter === 'physics' && !hasPhys) return false;
+            if (rosterFilter === 'math' && !hasMath) return false;
+            if (q) {
+                const hay = `${data.name || ''} ${physCourse} ${mathCourse}`.toLowerCase();
+                if (!hay.includes(q)) return false;
+            }
+            return true;
+        });
+
+        if (countEl) {
+            countEl.textContent = filtered.length === adminStudentsRoster.length
+                ? `Всего: ${adminStudentsRoster.length}`
+                : `Показано: ${filtered.length} из ${adminStudentsRoster.length}`;
+        }
+
+        grid.innerHTML = '';
+        if (filtered.length === 0) {
+            grid.innerHTML = '<div class="placeholder-text" style="grid-column: 1 / -1;">Ученики по заданному фильтру не найдены.</div>';
+            return;
+        }
+
+        filtered.forEach(({ id, data, pendingCount }) => {
+            const { physCourse, mathCourse, hasPhys, hasMath, subjClass } = getStudentSubjectMeta(data);
+            const card = document.createElement('button');
+            card.type = 'button';
+            card.className = `roster-card ${subjClass}${pendingCount > 0 ? ' has-pending' : ''}`;
+
+            const coursesParts = [];
+            if (physCourse) coursesParts.push(`Ф: ${physCourse}`);
+            if (mathCourse) coursesParts.push(`М: ${mathCourse}`);
+            const coursesText = coursesParts.length > 0 ? coursesParts.join(' • ') : 'Курс не назначен';
+
+            const tagsHtml = [
+                hasPhys ? '<span class="tag blue" style="padding: 2px 8px; font-size: 0.72rem;">Физика</span>' : '',
+                hasMath ? '<span class="tag green" style="padding: 2px 8px; font-size: 0.72rem;">Математика</span>' : '',
+                data.is_individual ? '<span class="tag gray" style="padding: 2px 8px; font-size: 0.72rem;">Индив.</span>' : ''
+            ].filter(Boolean).join('');
+
+            const pendingHtml = pendingCount > 0
+                ? `<span class="roster-pending-pill">${pendingCount} ДЗ</span>`
+                : '';
+
+            card.innerHTML = `
+                <div class="roster-card-top">
+                    <div class="roster-avatar">${escapeHtml(getStudentInitials(data.name))}</div>
+                    <div style="flex: 1; min-width: 0;">
+                        <div class="roster-name">${escapeHtml(data.name || 'Без имени')}</div>
+                        <div class="roster-courses-text">${escapeHtml(coursesText)}</div>
+                    </div>
+                    ${pendingHtml}
+                </div>
+                <div class="roster-card-tags">
+                    ${tagsHtml || '<span class="tag gray" style="padding: 2px 8px; font-size: 0.72rem;">Без предмета</span>'}
+                </div>
+            `;
+            card.onclick = () => selectStudentByUid(id);
+            grid.appendChild(card);
+        });
+    }
+
+    async function selectStudentByUid(uid) {
+        if (state.hasUnsavedAdminChanges && state.triggerAdminAutoSave) {
+            await state.triggerAdminAutoSave();
+        }
+        closeStudentPanel();
+
+        state.selectedStudentUid = uid || '';
+        if (studentSelector) studentSelector.value = state.selectedStudentUid;
+
+        const rosterView = document.getElementById('admin-students-roster-view');
+        const editor = document.getElementById('admin-student-editor');
+
+        if (!state.selectedStudentUid) {
+            if (editor) editor.style.display = 'none';
+            if (rosterView) rosterView.style.display = 'block';
+            state.hasUnsavedAdminChanges = false;
+            fetchStudentsForAdmin();
+            return;
+        }
+
+        state.hasUnsavedAdminChanges = false;
+        if (rosterView) rosterView.style.display = 'none';
+
+        const userDoc = await getDoc(doc(db, 'users', state.selectedStudentUid));
+        state.adminRawUserData = userDoc.exists() ? userDoc.data() : {};
+        updateEditorStudentHeader();
+
+        const hasPhys = Boolean(state.adminRawUserData.physics_course_id || state.adminRawUserData.course_id);
+        const hasMath = Boolean(state.adminRawUserData.math_course_id);
+        const smartSubject = (!hasPhys && hasMath) ? 'math' : 'physics';
+        setAdminSubjectUI(smartSubject);
+
+        renderAdminStudentEditor();
+    }
+
     async function fetchStudentsForAdmin() {
         try {
             const [usersSnap, progressSnap] = await Promise.all([
@@ -792,15 +935,17 @@ export function setupAdminStudents() {
             ]);
 
             const pendingCounts = {};
+            let totalPendingAll = 0;
             progressSnap.forEach((docSnap) => {
                 const pList = docSnap.data()?.pending_hw;
                 if (Array.isArray(pList) && pList.length > 0) {
                     pendingCounts[docSnap.id] = pList.length;
+                    totalPendingAll += pList.length;
                 }
             });
 
-            const currentSelection = studentSelector.value;
-            studentSelector.innerHTML = '<option value="">-- Выберите ученика --</option>';
+            const currentSelection = state.selectedStudentUid || studentSelector.value;
+            studentSelector.innerHTML = '<option value="">-- Быстро переключить --</option>';
 
             const students = [];
             usersSnap.forEach((docSnap) => {
@@ -819,6 +964,20 @@ export function setupAdminStudents() {
                 return (a.data.name || '').localeCompare(b.data.name || '', 'ru');
             });
 
+            adminStudentsRoster = students;
+
+            const navPendingBadge = document.getElementById('admin-nav-pending-badge');
+            if (navPendingBadge) {
+                navPendingBadge.textContent = totalPendingAll > 0 ? String(totalPendingAll) : '';
+                navPendingBadge.classList.toggle('visible', totalPendingAll > 0);
+            }
+            const pendingStudentsCount = students.filter(s => s.pendingCount > 0).length;
+            const filterPendingBadge = document.getElementById('roster-filter-pending-count');
+            if (filterPendingBadge) {
+                filterPendingBadge.textContent = pendingStudentsCount > 0 ? String(pendingStudentsCount) : '';
+                filterPendingBadge.classList.toggle('visible', pendingStudentsCount > 0);
+            }
+
             students.forEach(({ id, data, pendingCount }) => {
                 const option = document.createElement('option');
                 option.value = id;
@@ -835,6 +994,7 @@ export function setupAdminStudents() {
                 studentSelector.appendChild(option);
             });
             if (currentSelection) studentSelector.value = currentSelection;
+            renderStudentsRoster();
         } catch (error) {
             console.error("Ошибка загрузки учеников:", error);
         }
@@ -1415,7 +1575,13 @@ export function setupAdminStudents() {
     };
 
     document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && panelOverlay && panelOverlay.classList.contains('open')) {
+        if (e.key !== 'Escape') return;
+        const cModal = document.getElementById('create-student-modal');
+        if (cModal && cModal.classList.contains('active')) {
+            cModal.classList.remove('active');
+            return;
+        }
+        if (panelOverlay && panelOverlay.classList.contains('open')) {
             closeStudentPanel();
         }
     });
@@ -1570,7 +1736,11 @@ export function setupAdminStudents() {
             document.getElementById('admin-new-student-pwd').value = '';
             document.getElementById('admin-new-student-name').value = '';
             fetchStudentsForAdmin();
-            setTimeout(() => { status.textContent = ""; }, 3000);
+            setTimeout(() => {
+                status.textContent = "";
+                const modal = document.getElementById('create-student-modal');
+                if (modal) modal.classList.remove('active');
+            }, 1000);
         } catch (err) {
             status.textContent = "Ошибка: " + err.message;
             status.style.color = "var(--error)";
@@ -1580,28 +1750,46 @@ export function setupAdminStudents() {
         }
     };
 
+    const createStudentModal = document.getElementById('create-student-modal');
+    const closeCreateStudentModal = () => {
+        if (createStudentModal) createStudentModal.classList.remove('active');
+    };
+    document.getElementById('btn-open-create-student-modal').onclick = () => {
+        document.getElementById('create-student-status').textContent = '';
+        if (createStudentModal) createStudentModal.classList.add('active');
+        document.getElementById('admin-new-student-login').focus();
+    };
+    document.getElementById('close-create-student-modal').onclick = closeCreateStudentModal;
+    document.getElementById('cancel-create-student-modal').onclick = closeCreateStudentModal;
+    if (createStudentModal) {
+        createStudentModal.addEventListener('click', (e) => {
+            if (e.target === createStudentModal) closeCreateStudentModal();
+        });
+    }
+
+    document.getElementById('btn-back-to-roster').onclick = (e) => {
+        e.preventDefault();
+        selectStudentByUid('');
+    };
+
+    const rosterSearchEl = document.getElementById('admin-roster-search');
+    if (rosterSearchEl) {
+        rosterSearchEl.addEventListener('input', (e) => {
+            rosterSearch = e.target.value || '';
+            renderStudentsRoster();
+        });
+    }
+    document.querySelectorAll('.roster-filter-btn').forEach(btn => {
+        btn.onclick = (e) => {
+            e.preventDefault();
+            rosterFilter = btn.dataset.filter || 'all';
+            document.querySelectorAll('.roster-filter-btn').forEach(b => b.classList.toggle('active', b === btn));
+            renderStudentsRoster();
+        };
+    });
+
     studentSelector.onchange = async (e) => {
-        if (state.hasUnsavedAdminChanges && state.triggerAdminAutoSave) {
-            await state.triggerAdminAutoSave();
-        }
-        closeStudentPanel();
-
-        state.selectedStudentUid = e.target.value;
-        const editor = document.getElementById('admin-student-editor');
-
-        if (!state.selectedStudentUid) { editor.style.display = 'none'; return; }
-        state.hasUnsavedAdminChanges = false;
-
-        const userDoc = await getDoc(doc(db, 'users', state.selectedStudentUid));
-        state.adminRawUserData = userDoc.exists() ? userDoc.data() : {};
-
-        // Умный выбор предмета для редактора ученика
-        const hasPhys = Boolean(state.adminRawUserData.physics_course_id || state.adminRawUserData.course_id);
-        const hasMath = Boolean(state.adminRawUserData.math_course_id);
-        const smartSubject = (!hasPhys && hasMath) ? 'math' : 'physics';
-        setAdminSubjectUI(smartSubject);
-
-        renderAdminStudentEditor();
+        await selectStudentByUid(e.target.value);
     };
 
     document.getElementById('btn-change-student-course').onclick = async (e) => {
@@ -1632,6 +1820,7 @@ export function setupAdminStudents() {
             if (state.adminCurrentSubject === 'physics') state.adminRawUserData.course_id = newCourseId;
 
             await fetchStudentsForAdmin();
+            updateEditorStudentHeader();
             renderAdminStudentEditor();
             setTimeout(() => { status.textContent = ""; }, 3000);
         } catch (error) {

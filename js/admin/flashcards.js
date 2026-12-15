@@ -102,13 +102,19 @@ export function setupAdminFlashcards() {
     function renderFcTopics() {
         topicsListEl.innerHTML = '';
         const filter = state.adminFcFilter || 'all';
+        const searchQuery = (document.getElementById('admin-fc-topic-search')?.value || '').trim().toLowerCase();
         const keys = Object.keys(adminFcState).filter(key => {
-            if (filter === 'all') return true;
-            const topicSubj = adminFcState[key].subject === 'math' ? 'math' : 'physics';
-            return topicSubj === filter;
+            const topic = adminFcState[key];
+            const topicSubj = topic?.subject === 'math' ? 'math' : 'physics';
+            if (filter !== 'all' && topicSubj !== filter) return false;
+            if (searchQuery) {
+                const hay = `${topic?.title || ''} ${key}`.toLowerCase();
+                if (!hay.includes(searchQuery)) return false;
+            }
+            return true;
         });
         if (keys.length === 0) {
-            topicsListEl.innerHTML = '<div class="placeholder-text">Нет тем в этом разделе</div>';
+            topicsListEl.innerHTML = '<div class="placeholder-text">Нет тем по текущему фильтру</div>';
             return;
         }
         keys.forEach(key => {
@@ -163,8 +169,14 @@ export function setupAdminFlashcards() {
 
     function renderFcCards() {
         cardsListEl.innerHTML = '';
-        if (!activeFcTopic) {
-            document.getElementById('admin-fc-current-topic-title').textContent = 'Выберите тему';
+        const titleEl = document.getElementById('admin-fc-current-topic-title');
+        const titleInput = document.getElementById('admin-fc-edit-topic-title');
+        const subjSelect = document.getElementById('admin-fc-edit-topic-subject');
+        if (!activeFcTopic || !adminFcState[activeFcTopic]) {
+            titleEl.style.display = 'block';
+            titleEl.textContent = 'Выберите тему';
+            if (titleInput) titleInput.style.display = 'none';
+            if (subjSelect) subjSelect.style.display = 'none';
             document.getElementById('admin-fc-add-card').style.display = 'none';
             document.getElementById('admin-fc-import-json').style.display = 'none';
             cardsListEl.innerHTML = '<div class="placeholder-text">Выберите тему слева, чтобы увидеть или добавить карточки</div>';
@@ -172,7 +184,25 @@ export function setupAdminFlashcards() {
         }
 
         const topic = adminFcState[activeFcTopic];
-        document.getElementById('admin-fc-current-topic-title').textContent = topic.title;
+        titleEl.style.display = 'none';
+        if (titleInput) {
+            titleInput.style.display = 'inline-block';
+            titleInput.value = topic.title || '';
+            titleInput.oninput = (e) => {
+                topic.title = e.target.value;
+                state.hasUnsavedAdminChanges = true;
+                renderFcTopics();
+            };
+        }
+        if (subjSelect) {
+            subjSelect.style.display = 'inline-block';
+            subjSelect.value = topic.subject === 'math' ? 'math' : 'physics';
+            subjSelect.onchange = (e) => {
+                topic.subject = e.target.value === 'math' ? 'math' : 'physics';
+                state.hasUnsavedAdminChanges = true;
+                renderFcTopics();
+            };
+        }
         document.getElementById('admin-fc-add-card').style.display = 'inline-flex';
         document.getElementById('admin-fc-import-json').style.display = 'inline-flex';
 
@@ -183,19 +213,21 @@ export function setupAdminFlashcards() {
 
         topic.cards.forEach((card, index) => {
             const cardDiv = document.createElement('div');
-            cardDiv.style.cssText = 'background: var(--bg-main); border: 1px solid var(--border); border-radius: 6px; padding: 16px; position: relative;';
+            cardDiv.style.cssText = 'background: var(--bg-main); border: 1px solid var(--border); border-radius: 8px; padding: 14px; position: relative;';
             cardDiv.innerHTML = `
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
-                    <span style="font-weight: 600; color: var(--accent); font-size: 0.9rem;">Карточка #${index + 1}</span>
-                    <button class="btn-secondary del-card-btn" data-index="${index}" style="padding: 4px 8px; font-size: 0.8rem; color: var(--error); border-color: var(--border);">Удалить</button>
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+                    <span style="font-weight: 600; color: var(--accent); font-size: 0.86rem;">Карточка #${index + 1}</span>
+                    <button class="btn-secondary del-card-btn" data-index="${index}" style="padding: 3px 8px; font-size: 0.78rem; color: var(--error); border-color: var(--border);">Удалить</button>
                 </div>
-                <div class="form-group" style="margin-bottom: 12px;">
-                    <label style="font-size: 0.85rem;">Вопрос (лицевая сторона)</label>
-                    <textarea class="form-input fc-q-input" rows="2" style="resize: vertical; font-family: monospace;"></textarea>
-                </div>
-                <div class="form-group" style="margin-bottom: 0;">
-                    <label style="font-size: 0.85rem;">Ответ (обратная сторона)</label>
-                    <textarea class="form-input fc-a-input" rows="2" style="resize: vertical; font-family: monospace;"></textarea>
+                <div class="fc-card-qa-grid">
+                    <div class="form-group" style="margin-bottom: 0;">
+                        <label style="font-size: 0.8rem;">Вопрос (лицевая)</label>
+                        <textarea class="form-input fc-q-input" rows="2" style="resize: vertical; font-family: monospace; font-size: 0.88rem;"></textarea>
+                    </div>
+                    <div class="form-group" style="margin-bottom: 0;">
+                        <label style="font-size: 0.8rem;">Ответ (обратная)</label>
+                        <textarea class="form-input fc-a-input" rows="2" style="resize: vertical; font-family: monospace; font-size: 0.88rem;"></textarea>
+                    </div>
                 </div>
             `;
 
@@ -217,15 +249,20 @@ export function setupAdminFlashcards() {
         });
     }
 
-    document.querySelectorAll('.fc-filter-btn').forEach(btn => {
+    document.querySelectorAll('#admin-section-flashcards .fc-filter-btn').forEach(btn => {
         btn.onclick = () => {
-            document.querySelectorAll('.fc-filter-btn').forEach(b => b.classList.remove('active'));
+            document.querySelectorAll('#admin-section-flashcards .fc-filter-btn').forEach(b => b.classList.remove('active'));
             btn.classList.add('active');
             state.adminFcFilter = btn.dataset.filter || 'all';
             applySubjectTheme(state.adminFcFilter === 'math' ? 'math' : 'physics');
             renderFcTopics();
         };
     });
+
+    const fcSearchInput = document.getElementById('admin-fc-topic-search');
+    if (fcSearchInput) {
+        fcSearchInput.addEventListener('input', () => renderFcTopics());
+    }
 
     document.getElementById('admin-fc-add-topic').onclick = () => {
         document.getElementById('new-fc-topic-id').value = '';

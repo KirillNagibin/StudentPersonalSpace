@@ -101,6 +101,49 @@
         </div>
     </div>
 
+    <div id="create-student-modal" class="test-overlay" style="justify-content: center; align-items: center; background-color: rgba(0,0,0,0.78); padding: 16px;">
+        <div class="card" style="width: 100%; max-width: 560px; background-color: var(--bg-card); z-index: 10001;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px;">
+                <h2 style="margin: 0; border: none; padding: 0; font-size: 1.3rem;">Новый ученик</h2>
+                <button type="button" id="close-create-student-modal" class="student-modal-close" title="Закрыть"><i data-lucide="x" style="width: 18px; height: 18px;"></i></button>
+            </div>
+
+            <div class="form-row">
+                <div class="form-group"><label>Логин (без @)</label><input type="text" id="admin-new-student-login" class="form-input" placeholder="ivanov"></div>
+                <div class="form-group"><label>Пароль</label><input type="password" id="admin-new-student-pwd" class="form-input" placeholder="Минимум 6 символов"></div>
+            </div>
+            <div class="form-group">
+                <label>ФИО ученика</label>
+                <input type="text" id="admin-new-student-name" class="form-input" placeholder="Иванов Иван">
+            </div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label>Курс Физики (опц.)</label>
+                    <select id="admin-new-student-physics" class="form-select">
+                        <option value="">-- Выберите курс Физики --</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Курс Математики (опц.)</label>
+                    <select id="admin-new-student-math" class="form-select">
+                        <option value="">-- Выберите курс Математики --</option>
+                    </select>
+                </div>
+            </div>
+            <div class="form-group" style="margin-top: 4px;">
+                <label style="display:flex; align-items:center; gap:8px; cursor:pointer; color: var(--text-main);">
+                    <input type="checkbox" id="admin-new-student-ind" checked style="width: 16px; height: 16px; accent-color: var(--accent);">
+                    <span style="font-weight: 500;">Индивидуальное обучение</span>
+                </label>
+            </div>
+            <div id="create-student-status" style="font-size: 0.9rem; color: var(--accent); min-height: 20px; margin-bottom: 8px;"></div>
+            <div style="display: flex; gap: 12px; justify-content: flex-end; margin-top: 8px;">
+                <button type="button" class="btn-secondary" id="cancel-create-student-modal">Отмена</button>
+                <button type="button" id="btn-create-student" class="btn-primary">Создать ученика</button>
+            </div>
+        </div>
+    </div>
+
     <div id="app-screen" class="app-screen">
         
         <!-- УЧЕНИК -->
@@ -395,30 +438,39 @@
 
         <!-- АДМИНИСТРАТОР -->
         <div id="admin-view" class="role-view">
-            <header class="mobile-header">
-                <div style="font-weight: 600; font-size: 1.2rem;">Управление | Кабинет</div>
-                <button class="hamburger-btn" onclick="toggleSidebar('admin-sidebar')"><i data-lucide="menu"></i></button>
-            </header>
-            <aside class="sidebar" id="admin-sidebar">
-                <div class="user-profile">
+            <header class="student-topbar">
+                <div class="student-topbar-profile">
                     <div class="avatar" id="admin-profile-avatar" style="background-color: var(--error);">АД</div>
-                    <div>
-                        <div style="font-weight: 600; font-size: 1.1rem;" id="admin-profile-name">Преподаватель</div>
-                        <div style="font-size: 0.85rem; color: var(--text-muted); margin-top: 4px;">Панель управления</div>
+                    <div style="min-width: 0;">
+                        <div style="font-weight: 600; font-size: 1.02rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" id="admin-profile-name">Преподаватель</div>
+                        <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 2px;">Панель преподавателя</div>
                     </div>
-                    <button class="logout-btn" title="Выйти"><i data-lucide="log-out"></i></button>
                 </div>
-                <nav class="nav-menu">
-                    <div class="nav-item active" onclick="switchAdminView('courses', this)"><i data-lucide="settings"></i> Управление курсами</div>
-                    <div class="nav-item" onclick="switchAdminView('flashcards', this)"><i data-lucide="layers"></i> База карточек</div>
-                    <div class="nav-item" onclick="switchAdminView('students', this)"><i data-lucide="users"></i> Ученики</div>
+
+                <nav class="admin-topbar-nav">
+                    <button type="button" class="admin-nav-btn active" data-view="students" onclick="switchAdminView('students', this)">
+                        <i data-lucide="users" style="width: 17px; height: 17px;"></i> Ученики
+                        <span id="admin-nav-pending-badge" class="pending-tab-badge"></span>
+                    </button>
+                    <button type="button" class="admin-nav-btn" data-view="flashcards" onclick="switchAdminView('flashcards', this)">
+                        <i data-lucide="layers" style="width: 17px; height: 17px;"></i> База карточек
+                    </button>
+                    <button type="button" class="admin-nav-btn" data-view="courses" onclick="switchAdminView('courses', this)">
+                        <i data-lucide="settings" style="width: 17px; height: 17px;"></i> Курсы
+                    </button>
                 </nav>
-            </aside>
+
+                <button type="button" class="logout-btn" title="Выйти" style="margin-left: 0; display: inline-flex; align-items: center; gap: 6px; font-size: 0.88rem;">
+                    <i data-lucide="log-out" style="width: 18px; height: 18px;"></i>
+                    <span>Выйти</span>
+                </button>
+            </header>
+
             <div class="main-wrapper">
-                <main class="main-content content-mode">
-                    <div class="content-container" style="padding: 48px; overflow-y: auto; height: 100%;">
+                <main class="admin-cockpit-scroll">
+                    <div class="admin-cockpit-container">
                         
-                        <div id="admin-section-courses" class="admin-section active">
+                        <div id="admin-section-courses" class="admin-section">
                             <h1>Управление курсами</h1>
                             <div class="card" style="margin-bottom: 24px;">
                                 <div class="form-row" style="align-items: flex-end;">
@@ -569,12 +621,14 @@
                         </div>
 
                         <div id="admin-section-flashcards" class="admin-section">
-                            <h1>Глобальная База Карточек</h1>
-                            <div class="grid-2 fc-builder-grid">
+                            <div class="roster-header-bar" style="margin-bottom: 20px;">
+                                <h1 style="margin: 0; font-size: 1.7rem;">Глобальная база карточек</h1>
+                            </div>
+                            <div class="grid-2 fc-builder-grid" style="height: calc(100vh - 185px);">
                                 
                                 <div class="card fc-panel">
-                                    <div style="padding: 16px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center;">
-                                        <h3 style="margin: 0; font-size: 1.1rem;">Темы</h3>
+                                    <div style="padding: 14px 16px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center;">
+                                        <h3 style="margin: 0; font-size: 1.05rem;">Темы</h3>
                                         <button id="admin-fc-add-topic" class="btn-secondary" style="padding: 6px 10px; font-size: 0.85rem;"><i data-lucide="plus" style="width: 14px; height: 14px;"></i> Тема</button>
                                     </div>
                                     <div class="fc-filter-bar">
@@ -582,25 +636,35 @@
                                         <button type="button" class="fc-filter-btn" data-filter="physics">Физика</button>
                                         <button type="button" class="fc-filter-btn" data-filter="math">Математика</button>
                                     </div>
+                                    <div style="padding: 10px 12px; border-bottom: 1px solid var(--border);">
+                                        <input type="text" id="admin-fc-topic-search" class="form-input" placeholder="Поиск темы..." style="padding: 8px 12px; font-size: 0.86rem;">
+                                    </div>
                                     <div id="admin-fc-topics-list" style="overflow-y: auto; flex: 1;">
                                         <div class="placeholder-text">Загрузка тем...</div>
                                     </div>
                                 </div>
 
                                 <div class="card fc-panel">
-                                    <div style="padding: 16px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center;">
-                                        <h3 style="margin: 0; font-size: 1.1rem; color: var(--accent);" id="admin-fc-current-topic-title">Выберите тему</h3>
+                                    <div style="padding: 14px 16px; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;">
+                                        <div style="display: flex; align-items: center; gap: 10px; flex: 1; min-width: 220px;">
+                                            <h3 style="margin: 0; font-size: 1.08rem; color: var(--accent);" id="admin-fc-current-topic-title">Выберите тему</h3>
+                                            <input type="text" id="admin-fc-edit-topic-title" class="form-input" style="display: none; padding: 6px 10px; font-size: 0.95rem; font-weight: 600; max-width: 320px;" placeholder="Название темы">
+                                            <select id="admin-fc-edit-topic-subject" class="form-select" style="display: none; width: auto; padding: 6px 10px; font-size: 0.85rem;">
+                                                <option value="physics">Физика</option>
+                                                <option value="math">Математика</option>
+                                            </select>
+                                        </div>
                                         <div style="display: flex; gap: 8px;">
                                             <button id="admin-fc-import-json" class="btn-secondary" style="padding: 6px 10px; font-size: 0.85rem; display: none; border-color: var(--accent); color: var(--accent);"><i data-lucide="file-json" style="width: 14px; height: 14px;"></i> Импорт JSON</button>
                                             <button id="admin-fc-add-card" class="btn-secondary" style="padding: 6px 10px; font-size: 0.85rem; display: none;"><i data-lucide="plus" style="width: 14px; height: 14px;"></i> Карточка</button>
                                         </div>
                                     </div>
                                     
-                                    <div id="admin-fc-cards-list" style="overflow-y: auto; flex: 1; padding: 20px; display: flex; flex-direction: column; gap: 20px;">
+                                    <div id="admin-fc-cards-list" style="overflow-y: auto; flex: 1; padding: 18px; display: flex; flex-direction: column; gap: 14px;">
                                         <div class="placeholder-text">Выберите тему слева, чтобы увидеть или добавить карточки</div>
                                     </div>
                                     
-                                    <div style="padding: 16px; border-top: 1px solid var(--border); text-align: right; background: var(--bg-card);">
+                                    <div style="padding: 14px 16px; border-top: 1px solid var(--border); text-align: right; background: var(--bg-card);">
                                         <span id="admin-fc-status" style="margin-right: 16px; font-size: 0.9rem; font-weight: 500;"></span>
                                         <button id="admin-fc-save-db" class="btn-primary"><i data-lucide="save" style="width: 16px; height: 16px;"></i> Сохранить базу</button>
                                     </div>
@@ -609,53 +673,55 @@
                             </div>
                         </div>
 
-                        <div id="admin-section-students" class="admin-section">
-                            <h1>Ученики</h1>
-
-                            <div class="card" style="margin-bottom: 24px; padding: 0; overflow: hidden; background: transparent; border: none;">
-                                <div class="accordion-header" onclick="toggleAccordion(this)" style="margin-top: 0; background-color: var(--bg-card);">
-                                    <span>Создать нового ученика</span>
-                                    <i data-lucide="chevron-down" class="accordion-icon"></i>
+                        <div id="admin-section-students" class="admin-section active">
+                            <!-- ЭКРАН 1: СЕТКА КАРТОЧЕК УЧЕНИКОВ (ВАРИАНТ А) -->
+                            <div id="admin-students-roster-view">
+                                <div class="roster-header-bar">
+                                    <div style="display: flex; align-items: baseline; gap: 12px;">
+                                        <h1 style="margin: 0; font-size: 1.7rem;">Ученики</h1>
+                                        <span id="admin-roster-count" style="font-size: 0.9rem; color: var(--text-muted);"></span>
+                                    </div>
+                                    <button type="button" id="btn-open-create-student-modal" class="btn-primary" style="padding: 10px 18px; font-size: 0.9rem;">
+                                        <i data-lucide="user-plus" style="width: 17px; height: 17px;"></i> Новый ученик
+                                    </button>
                                 </div>
-                                <div class="accordion-content" style="background-color: var(--bg-card); border-radius: 0 0 10px 10px;">
-                                    <div class="form-row">
-                                        <div class="form-group"><input type="text" id="admin-new-student-login" class="form-input" placeholder="Логин (без @)"></div>
-                                        <div class="form-group"><input type="password" id="admin-new-student-pwd" class="form-input" placeholder="Пароль"></div>
+
+                                <div class="roster-toolbar">
+                                    <div class="roster-search-wrap">
+                                        <i data-lucide="search"></i>
+                                        <input type="text" id="admin-roster-search" class="form-input roster-search-input" placeholder="Поиск по имени или курсу...">
                                     </div>
-                                    <div class="form-row">
-                                        <div class="form-group"><input type="text" id="admin-new-student-name" class="form-input" placeholder="ФИО"></div>
-                                        <div class="form-group">
-                                            <select id="admin-new-student-physics" class="form-select">
-                                                <option value="">-- Выберите курс Физики --</option>
-                                            </select>
-                                        </div>
-                                        <div class="form-group">
-                                            <select id="admin-new-student-math" class="form-select">
-                                                <option value="">-- Выберите курс Математики --</option>
-                                            </select>
-                                        </div>
+                                    <div class="roster-filters">
+                                        <button type="button" class="roster-filter-btn active" data-filter="all">Все</button>
+                                        <button type="button" class="roster-filter-btn" data-filter="pending">Ждут ДЗ <span id="roster-filter-pending-count" class="pending-tab-badge" style="margin-left: 2px;"></span></button>
+                                        <button type="button" class="roster-filter-btn" data-filter="physics">Физика</button>
+                                        <button type="button" class="roster-filter-btn" data-filter="math">Математика</button>
                                     </div>
-                                    <div class="form-group" style="margin-top: 8px;">
-                                        <label style="display:flex; align-items:center; gap:8px; cursor:pointer; color: var(--text-main);">
-                                            <input type="checkbox" id="admin-new-student-ind" style="width: 16px; height: 16px; accent-color: var(--accent);">
-                                            <span style="font-weight: 500;">Индивидуальное обучение</span>
-                                        </label>
-                                    </div>
-                                    <button id="btn-create-student" class="btn-primary">Создать ученика</button>
-                                    <span id="create-student-status" style="margin-left: 12px; font-size: 0.9rem; color: var(--accent);"></span>
+                                </div>
+
+                                <div id="admin-students-grid" class="student-roster-grid">
+                                    <div class="placeholder-text" style="grid-column: 1 / -1;">Загрузка учеников...</div>
                                 </div>
                             </div>
 
-                            <div class="card" style="margin-bottom: 24px;">
-                                <div class="form-group" style="margin-bottom: 0;">
-                                    <label>Выберите ученика</label>
-                                    <select id="admin-student-selector" class="form-select">
-                                        <option value="">-- Выберите ученика --</option>
-                                    </select>
-                                </div>
-                            </div>
-                            
+                            <!-- ЭКРАН 2: КОКПИТ ВЫБРАННОГО УЧЕНИКА -->
                             <div id="admin-student-editor" style="display: none; flex-direction: column; gap: 20px;">
+                                <div class="student-editor-topbar">
+                                    <div style="display: flex; align-items: center; gap: 12px; min-width: 0;">
+                                        <button type="button" id="btn-back-to-roster" class="btn-secondary" style="padding: 8px 14px; font-size: 0.86rem;">
+                                            <i data-lucide="arrow-left" style="width: 16px; height: 16px;"></i> Все ученики
+                                        </button>
+                                        <div id="editor-student-avatar" class="roster-avatar" style="width: 36px; height: 36px; font-size: 0.85rem;">УЧ</div>
+                                        <div style="min-width: 0;">
+                                            <div id="editor-student-name" style="font-weight: 600; font-size: 1.08rem; color: var(--text-main); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Ученик</div>
+                                        </div>
+                                    </div>
+                                    <div style="display: flex; align-items: center; gap: 10px;">
+                                        <select id="admin-student-selector" class="form-select" style="width: auto; min-width: 240px; max-width: 340px; padding: 8px 12px; font-size: 0.86rem;">
+                                            <option value="">-- Быстро переключить --</option>
+                                        </select>
+                                    </div>
+                                </div>
                                 
                                 <!-- Вкладки предметов и кнопка подключения к занятию -->
                                 <div style="display: flex; gap: 12px; padding-bottom: 14px; border-bottom: 1px solid var(--border); flex-wrap: wrap; align-items: center; justify-content: space-between;">

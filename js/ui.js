@@ -81,10 +81,11 @@ export function setupGlobalUI() {
             await state.triggerAdminAutoSave();
         }
 
-        document.querySelectorAll('#admin-view .nav-item').forEach(el => el.classList.remove('active'));
-        element.classList.add('active');
+        document.querySelectorAll('#admin-view .admin-nav-btn').forEach(el => el.classList.remove('active'));
+        if (element) element.classList.add('active');
         document.querySelectorAll('.admin-section').forEach(el => el.classList.remove('active'));
-        document.getElementById('admin-section-' + viewId).classList.add('active');
+        const targetSection = document.getElementById('admin-section-' + viewId);
+        if (targetSection) targetSection.classList.add('active');
 
         if (viewId === 'courses') {
             applySubjectTheme(state.adminCourseSubject || 'physics');
@@ -93,8 +94,6 @@ export function setupGlobalUI() {
         } else if (viewId === 'flashcards') {
             applySubjectTheme(state.adminFcFilter === 'math' ? 'math' : 'physics');
         }
-
-        if (window.innerWidth <= 768) document.getElementById('admin-sidebar').classList.remove('open');
     };
 
     window.toggleAccordion = function (element) {

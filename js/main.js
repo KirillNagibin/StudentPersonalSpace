@@ -180,7 +180,7 @@ onAuthStateChanged(auth, async (user) => {
 
                 if (role === 'admin') {
                     document.title = 'Управление | Кабинет';
-                    applySubjectTheme(state.adminCourseSubject || 'physics');
+                    applySubjectTheme(state.adminCurrentSubject || 'physics');
                     document.getElementById('student-view').classList.remove('active');
                     document.getElementById('admin-view').classList.add('active');
                     document.getElementById('admin-profile-name').textContent = state.currentUserName;
@@ -248,5 +248,7 @@ onAuthStateChanged(auth, async (user) => {
         if (stOverlay) stOverlay.classList.remove('open');
         const admOverlay = document.getElementById('student-panel-overlay');
         if (admOverlay) admOverlay.classList.remove('open');
+        const createStudentModal = document.getElementById('create-student-modal');
+        if (createStudentModal) createStudentModal.classList.remove('active');
     }
 });
