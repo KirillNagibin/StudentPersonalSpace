@@ -1,6 +1,7 @@
-import { db, doc, getDoc, setDoc } from '../firebase-config.js?v=20261215a';
-import { state } from '../state.js?v=20261215a';
-import { escapeHtml, applySubjectTheme } from '../ui.js?v=20261215a';
+import { db, doc, getDoc, setDoc } from '../firebase-config.js?v=20261215b';
+import { state } from '../state.js?v=20261215b';
+import { escapeHtml, applySubjectTheme } from '../ui.js?v=20261215b';
+import { bindTwoStepConfirm, copyToClipboardWithFeedback } from '../utils.js?v=20261215b';
 
 let adminFcState = {};
 let activeFcTopic = null;
@@ -160,29 +161,16 @@ export function setupAdminFlashcards() {
                 renderFcCards();
             };
 
-            div.querySelector('.del-topic-btn').onclick = (e) => {
-                const btn = e.target.closest('.del-topic-btn');
-                if (btn.dataset.confirm === 'true') {
-                    delete adminFcState[key];
-                    if (activeFcTopic === key) activeFcTopic = null;
-                    state.hasUnsavedAdminChanges = true;
-                    renderFcTopics();
-                    renderFcCards();
-                } else {
-                    btn.dataset.confirm = 'true';
-                    const oldHtml = btn.innerHTML;
-                    btn.innerHTML = '<span style="font-size: 0.75rem; font-weight: 600; padding: 0 4px;">Точно?</span>';
-                    btn.style.backgroundColor = 'var(--error)';
-                    btn.style.color = '#fff';
-                    setTimeout(() => {
-                        btn.dataset.confirm = 'false';
-                        btn.innerHTML = oldHtml;
-                        btn.style.backgroundColor = '';
-                        btn.style.color = 'var(--error)';
-                        if (window.lucide) window.lucide.createIcons({ root: btn });
-                    }, 3000);
-                }
-            };
+            bindTwoStepConfirm(div.querySelector('.del-topic-btn'), () => {
+                delete adminFcState[key];
+                if (activeFcTopic === key) activeFcTopic = null;
+                state.hasUnsavedAdminChanges = true;
+                renderFcTopics();
+                renderFcCards();
+            }, {
+                confirmHtml: '<span style="font-size: 0.75rem; font-weight: 600; padding: 0 4px;">Точно?</span>',
+                restoreBorder: false
+            });
             topicsListEl.appendChild(div);
         });
         if (window.lucide) window.lucide.createIcons({ root: topicsListEl });
@@ -288,30 +276,12 @@ export function setupAdminFlashcards() {
             qInput.oninput = (e) => { topic.cards[index].q = e.target.value; state.hasUnsavedAdminChanges = true; };
             aInput.oninput = (e) => { topic.cards[index].a = e.target.value; state.hasUnsavedAdminChanges = true; };
 
-            const delBtn = cardDiv.querySelector('.del-card-btn');
-            delBtn.onclick = () => {
-                if (delBtn.dataset.confirm === 'true') {
-                    topic.cards.splice(index, 1);
-                    state.hasUnsavedAdminChanges = true;
-                    renderFcCards();
-                    renderFcTopics();
-                } else {
-                    delBtn.dataset.confirm = 'true';
-                    delBtn.textContent = 'Точно?';
-                    delBtn.style.backgroundColor = 'var(--error)';
-                    delBtn.style.color = '#fff';
-                    delBtn.style.borderColor = 'var(--error)';
-                    setTimeout(() => {
-                        if (delBtn && delBtn.isConnected) {
-                            delBtn.dataset.confirm = 'false';
-                            delBtn.textContent = 'Удалить';
-                            delBtn.style.backgroundColor = '';
-                            delBtn.style.color = 'var(--error)';
-                            delBtn.style.borderColor = 'var(--border)';
-                        }
-                    }, 3000);
-                }
-            };
+            bindTwoStepConfirm(cardDiv.querySelector('.del-card-btn'), () => {
+                topic.cards.splice(index, 1);
+                state.hasUnsavedAdminChanges = true;
+                renderFcCards();
+                renderFcTopics();
+            });
             cardsListEl.appendChild(cardDiv);
         });
     }
@@ -338,26 +308,10 @@ export function setupAdminFlashcards() {
 
     const fcExportBtn = document.getElementById('admin-fc-export-json');
     if (fcExportBtn) {
-        fcExportBtn.onclick = async () => {
+        fcExportBtn.onclick = () => {
             if (!activeFcTopic || !adminFcState[activeFcTopic]) return;
             const jsonStr = JSON.stringify(adminFcState[activeFcTopic].cards || [], null, 2);
-            try {
-                await navigator.clipboard.writeText(jsonStr);
-            } catch (err) {
-                const ta = document.createElement('textarea');
-                ta.value = jsonStr;
-                document.body.appendChild(ta);
-                ta.select();
-                document.execCommand('copy');
-                document.body.removeChild(ta);
-            }
-            const oldHtml = fcExportBtn.innerHTML;
-            fcExportBtn.innerHTML = '<i data-lucide="check" style="width: 14px; height: 14px; color: var(--accent);"></i> Скопировано';
-            if (window.lucide) window.lucide.createIcons({ root: fcExportBtn });
-            setTimeout(() => {
-                fcExportBtn.innerHTML = oldHtml;
-                if (window.lucide) window.lucide.createIcons({ root: fcExportBtn });
-            }, 2000);
+            copyToClipboardWithFeedback(jsonStr, fcExportBtn, '<i data-lucide="check" style="width: 14px; height: 14px; color: var(--accent);"></i> Скопировано');
         };
     }
 

@@ -1,11 +1,12 @@
-import { db, doc, getDoc, setDoc, onSnapshot } from './firebase-config.js?v=20261215a';
-import { state } from './state.js?v=20261215a';
-import { buildSkillTreeUrl, hasTestScore, setStudentSubjectUI, createSafeLinkElement, escapeHtml } from './ui.js?v=20261215a';
+import { db, doc, getDoc, setDoc, onSnapshot } from './firebase-config.js?v=20261215b';
+import { state } from './state.js?v=20261215b';
+import { buildSkillTreeUrl, hasTestScore, setStudentSubjectUI, createSafeLinkElement, escapeHtml } from './ui.js?v=20261215b';
+import { formatLinksHtml, createModalController } from './utils.js?v=20261215b';
 
 let lastFcPayloadSignature = null;
 let cachedFcPayload = null;
-let activeStudentPanel = null;
 let pendingStudentSkillTreeUrl = '';
+let studentModal = null;
 
 function ensureStudentSkillTreeLoaded() {
     const skillTree = document.getElementById('skilltree-frame');
@@ -33,99 +34,56 @@ function ensureStudentSkillTreeLoaded() {
     }
 }
 
-function openStudentViewPanel(panelName) {
-    const overlay = document.getElementById('student-view-overlay');
-    const modalBody = document.getElementById('student-view-modal-body');
-    if (!overlay || !panelName) return;
-
-    activeStudentPanel = panelName;
-    const pill = document.getElementById('student-view-subject-pill');
-    if (pill) {
-        const isMath = state.studentCurrentSubject === 'math';
-        pill.textContent = isMath ? 'Математика' : 'Физика';
-        pill.className = `tag ${isMath ? 'green' : 'blue'}`;
-        pill.style.cssText = 'font-size: 0.76rem; padding: 3px 10px;';
-    }
-
-    overlay.querySelectorAll('.student-view-tab').forEach(tab => {
-        tab.classList.toggle('active', tab.dataset.panel === panelName);
-    });
-    overlay.querySelectorAll('.student-view-panel').forEach(panel => {
-        panel.classList.toggle('active', panel.dataset.panel === panelName);
-    });
-
-    if (modalBody) {
-        modalBody.classList.toggle('fullscreen-embed', panelName === 'skilltree' || panelName === 'flashcards');
-        modalBody.scrollTop = 0;
-    }
-
-    overlay.classList.add('open');
-
-    if (panelName === 'skilltree') {
-        ensureStudentSkillTreeLoaded();
-    } else if (panelName === 'flashcards' && cachedFcPayload) {
-        const fcIframe = document.getElementById('student-fc-iframe');
-        if (fcIframe && fcIframe.contentWindow) {
-            fcIframe.contentWindow.postMessage({ type: 'LOAD_FLASHCARDS', data: cachedFcPayload.data, theme: cachedFcPayload.theme }, '*');
-        }
-    }
-    if (window.lucide) window.lucide.createIcons({ root: overlay });
-}
-
-function closeStudentViewPanel() {
-    const overlay = document.getElementById('student-view-overlay');
-    if (!overlay) return;
-    overlay.classList.remove('open');
-    activeStudentPanel = null;
-}
-
 export function setupStudentLogic() {
+    studentModal = createModalController({
+        overlayId: 'student-view-overlay',
+        tabSelector: '.student-view-tab',
+        panelSelector: '.student-view-panel',
+        closeBtnId: 'student-view-close-btn',
+        ignoreEscapeWhen: () => {
+            const testOverlay = document.getElementById('test-overlay');
+            return Boolean(testOverlay && testOverlay.classList.contains('active'));
+        },
+        onOpen: (panelName) => {
+            const pill = document.getElementById('student-view-subject-pill');
+            if (pill) {
+                const isMath = state.studentCurrentSubject === 'math';
+                pill.textContent = isMath ? 'Математика' : 'Физика';
+                pill.className = `tag ${isMath ? 'green' : 'blue'}`;
+                pill.style.cssText = 'font-size: 0.76rem; padding: 3px 10px;';
+            }
+            const modalBody = document.getElementById('student-view-modal-body');
+            if (modalBody) {
+                modalBody.classList.toggle('fullscreen-embed', panelName === 'skilltree' || panelName === 'flashcards');
+            }
+            if (panelName === 'skilltree') {
+                ensureStudentSkillTreeLoaded();
+            } else if (panelName === 'flashcards' && cachedFcPayload) {
+                const fcIframe = document.getElementById('student-fc-iframe');
+                if (fcIframe && fcIframe.contentWindow) {
+                    fcIframe.contentWindow.postMessage({ type: 'LOAD_FLASHCARDS', data: cachedFcPayload.data, theme: cachedFcPayload.theme }, '*');
+                }
+            }
+        }
+    });
+
     // Переключение предметов ученика
     document.querySelectorAll('.student-subject-tab').forEach(btn => {
         btn.onclick = (e) => {
             const target = e.target.closest('.student-subject-tab');
             if (!target) return;
-            closeStudentViewPanel();
+            studentModal.close();
             setStudentSubjectUI(target.dataset.subject);
             if (state.currentUserUid) loadStudentSubjectData();
         };
     });
 
-    // Открытие плиток и навигация в оверлее ученика
+    // Открытие плиток ученика
     document.querySelectorAll('.student-open-panel').forEach(tile => {
         tile.onclick = (e) => {
             e.preventDefault();
-            openStudentViewPanel(tile.dataset.panel);
+            studentModal.open(tile.dataset.panel);
         };
-    });
-
-    const overlay = document.getElementById('student-view-overlay');
-    if (overlay) {
-        overlay.querySelectorAll('.student-view-tab').forEach(tab => {
-            tab.onclick = (e) => {
-                e.preventDefault();
-                openStudentViewPanel(tab.dataset.panel);
-            };
-        });
-        overlay.addEventListener('click', (e) => {
-            if (e.target === overlay) closeStudentViewPanel();
-        });
-    }
-
-    const closeBtn = document.getElementById('student-view-close-btn');
-    if (closeBtn) {
-        closeBtn.onclick = (e) => {
-            e.preventDefault();
-            closeStudentViewPanel();
-        };
-    }
-
-    document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape' && overlay && overlay.classList.contains('open')) {
-            const testOverlay = document.getElementById('test-overlay');
-            if (testOverlay && testOverlay.classList.contains('active')) return;
-            closeStudentViewPanel();
-        }
     });
 
     // Сообщения из встроенных тестов (iframe)
@@ -208,11 +166,7 @@ export function renderArchive() {
     } else {
         let htmlStr = '';
         topics.forEach(t => {
-            let matUrl = '-';
-            if (t.material_url) {
-                const urls = t.material_url.split(/\s+/).filter(Boolean);
-                matUrl = urls.map((u, i) => `<a href="${escapeHtml(u)}" class="pdf-link" target="_blank">${urls.length > 1 ? 'Материал ' + (i + 1) : 'Материал'}</a>`).join('<br>');
-            }
+            const matUrl = formatLinksHtml(t.material_url, 'Материал', { emptyHtml: '-' });
             htmlStr += `<tr><td>${escapeHtml(t.title || '-')}</td><td>${matUrl}</td><td style="white-space: pre-wrap; line-height: 1.4;">${escapeHtml(t.notes || '-')}</td></tr>`;
         });
         topicsContainer.innerHTML = htmlStr;
@@ -237,24 +191,15 @@ export function renderArchive() {
             else badge = '<span class="tag gray">В перспективе</span>';
 
             let hwLink = '-';
-            if (c.hw_url) {
-                const hwUrls = c.hw_url.split(/\s+/).filter(Boolean);
-                if (hwUrls.length > 0) {
-                    if (c.status === 'gray') {
-                        hwLink = `<span style="color: var(--text-muted); font-size: 0.85rem; cursor: not-allowed;" title="Пока недоступно">Задание</span>`;
-                    } else {
-                        hwLink = hwUrls.map((u, i) => `<a href="${escapeHtml(u)}" class="pdf-link" target="_blank" style="font-size: 0.85rem;">Задание${hwUrls.length > 1 ? ' ' + (i + 1) : ''}</a>`).join('<br>');
-                    }
+            if (c.hw_url && c.hw_url.trim()) {
+                if (c.status === 'gray') {
+                    hwLink = `<span style="color: var(--text-muted); font-size: 0.85rem; cursor: not-allowed;" title="Пока недоступно">Задание</span>`;
+                } else {
+                    hwLink = formatLinksHtml(c.hw_url, 'Задание', { emptyHtml: '-', fontSize: '0.85rem' });
                 }
             }
 
-            let solLink = '-';
-            if (res.student_hw_url) {
-                const solUrls = res.student_hw_url.split(/\s+/).filter(Boolean);
-                if (solUrls.length > 0) {
-                    solLink = solUrls.map((u, i) => `<a href="${escapeHtml(u)}" class="pdf-link" target="_blank" style="font-size: 0.85rem; color: var(--text-muted);">Решение${solUrls.length > 1 ? ' ' + (i + 1) : ''}</a>`).join('<br>');
-                }
-            }
+            const solLink = formatLinksHtml(res.student_hw_url, 'Решение', { muted: true, emptyHtml: '-', fontSize: '0.85rem' });
 
             htmlStr += `<tr><td>${escapeHtml(c.title || '-')}</td><td>${hwLink}</td><td>${badge}</td><td>${solLink}</td><td style="white-space: pre-wrap; line-height: 1.4;">${escapeHtml(res.feedback || '-')}</td></tr>`;
         });
@@ -268,17 +213,10 @@ export function renderArchive() {
     } else {
         let htmlStr = '';
         hws.forEach(h => {
-            let taskUrl = escapeHtml(h.hw_title || '-');
-            if (h.hw_url) {
-                const urls = h.hw_url.split(/\s+/).filter(Boolean);
-                taskUrl = urls.map((u, i) => `<a href="${escapeHtml(u)}" class="pdf-link" target="_blank">${escapeHtml(h.hw_title || 'Задание')} ${urls.length > 1 ? (i + 1) : ''}</a>`).join('<br>');
-            }
-
-            let solUrl = '-';
-            if (h.student_hw_url) {
-                const urls = h.student_hw_url.split(/\s+/).filter(Boolean);
-                solUrl = urls.map((u, i) => `<a href="${escapeHtml(u)}" class="pdf-link" style="color: var(--text-muted);" target="_blank">Решение ${urls.length > 1 ? (i + 1) : ''}</a>`).join('<br>');
-            }
+            const taskUrl = (h.hw_url && h.hw_url.trim())
+                ? formatLinksHtml(h.hw_url, h.hw_title || 'Задание', { emptyHtml: escapeHtml(h.hw_title || '-') })
+                : escapeHtml(h.hw_title || '-');
+            const solUrl = formatLinksHtml(h.student_hw_url, 'Решение', { muted: true, emptyHtml: '-' });
             htmlStr += `<tr><td>${taskUrl}</td><td>${solUrl}</td><td style="white-space: pre-wrap; line-height: 1.4;">${escapeHtml(h.feedback || '-')}</td></tr>`;
         });
         hwContainer.innerHTML = htmlStr;
@@ -315,7 +253,7 @@ export function updateStudentDashboardUI() {
         ? buildSkillTreeUrl(baseSrc, state.currentUserUid, false)
         : '';
 
-    if (activeStudentPanel === 'skilltree') {
+    if (studentModal && studentModal.getActivePanel() === 'skilltree') {
         ensureStudentSkillTreeLoaded();
     }
 

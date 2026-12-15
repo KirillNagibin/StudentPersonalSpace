@@ -1,11 +1,13 @@
-import { db, doc, getDoc, setDoc, collection, getDocs } from '../firebase-config.js?v=20261215a';
-import { state } from '../state.js?v=20261215a';
-import { escapeHtml, inferCourseSubject, applySubjectTheme } from '../ui.js?v=20261215a';
-import { renderCourseFcCheckboxes, isAdminFlashcardsLoaded } from './flashcards.js?v=20261215a';
+import { db, doc, getDoc, setDoc, collection, getDocs } from '../firebase-config.js?v=20261215b';
+import { state } from '../state.js?v=20261215b';
+import { escapeHtml, inferCourseSubject, applySubjectTheme } from '../ui.js?v=20261215b';
+import { createLinkRow, createModalController } from '../utils.js?v=20261215b';
+import { renderCourseFcCheckboxes, isAdminFlashcardsLoaded } from './flashcards.js?v=20261215b';
 
 let coursesRosterData = [];
 let courseRosterFilter = 'all';
 let courseRosterSearch = '';
+let courseModal = null;
 
 function countFilledLinks(containerId, urlCls) {
     const container = document.getElementById(containerId);
@@ -134,72 +136,43 @@ function renderCoursesRoster() {
     });
 }
 
-function openCoursePanel(panelName) {
-    const overlay = document.getElementById('course-panel-overlay');
-    if (!overlay || !panelName) return;
-
-    const titleEl = document.getElementById('course-modal-title');
-    const subjPill = document.getElementById('course-modal-subject-pill');
-    const isMath = document.getElementById('admin-course-subject')?.value === 'math';
-    if (titleEl) titleEl.textContent = state.activeAdminCourseId || 'Курс';
-    if (subjPill) {
-        subjPill.textContent = isMath ? 'Математика' : 'Физика';
-        subjPill.className = `tag ${isMath ? 'green' : 'blue'}`;
-        subjPill.style.cssText = 'font-size: 0.72rem; padding: 3px 9px;';
-    }
-
-    overlay.querySelectorAll('.course-modal-tab').forEach(tab => {
-        tab.classList.toggle('active', tab.dataset.panel === panelName);
-    });
-    overlay.querySelectorAll('.course-modal-panel').forEach(panel => {
-        panel.classList.toggle('active', panel.dataset.panel === panelName);
-    });
-    overlay.classList.add('open');
-    const body = overlay.querySelector('.student-modal-body');
-    if (body) body.scrollTop = 0;
-    if (window.lucide) window.lucide.createIcons({ root: overlay });
-}
-
-function closeCoursePanel() {
-    const overlay = document.getElementById('course-panel-overlay');
-    if (overlay) overlay.classList.remove('open');
-    updateCourseCockpitSummaries();
-}
-
 function createTheoryLinkRow(title = '', url = '') {
-    const row = document.createElement('div');
-    row.className = 'form-row theory-link-row';
-    row.innerHTML = `<div class="form-group" style="margin-bottom: 0;"><input type="text" class="form-input theory-link-title" placeholder="Название материала"></div>
-                     <div class="form-group" style="margin-bottom: 0;"><input type="text" class="form-input theory-link-url" placeholder="Ссылка на PDF теории"></div>
-                     <button class="btn-secondary remove-link-btn" style="padding: 12px; color: var(--error); border-color: #333;" title="удалить">✕</button>`;
-    row.querySelector('.theory-link-title').value = title || '';
-    row.querySelector('.theory-link-url').value = url || '';
-    row.querySelector('.remove-link-btn').onclick = (e) => { e.preventDefault(); row.remove(); state.hasUnsavedAdminChanges = true; };
-    document.getElementById('admin-theory-links-container').appendChild(row);
+    createLinkRow(document.getElementById('admin-theory-links-container'), {
+        rowClass: 'form-row theory-link-row',
+        titleCls: 'theory-link-title',
+        urlCls: 'theory-link-url',
+        titlePlaceholder: 'Название материала',
+        urlPlaceholder: 'Ссылка на PDF теории',
+        titleVal: title,
+        urlVal: url,
+        onRemove: () => { state.hasUnsavedAdminChanges = true; }
+    });
 }
 
 function createHwLinkRow(title = '', url = '') {
-    const row = document.createElement('div');
-    row.className = 'form-row hw-link-row';
-    row.innerHTML = `<div class="form-group" style="margin-bottom: 0;"><input type="text" class="form-input hw-link-title" placeholder="Название (напр. Часть 1)"></div>
-                     <div class="form-group" style="margin-bottom: 0;"><input type="text" class="form-input hw-link-url" placeholder="Ссылка на PDF"></div>
-                     <button class="btn-secondary remove-link-btn" style="padding: 12px; color: var(--error); border-color: #333;" title="удалить">✕</button>`;
-    row.querySelector('.hw-link-title').value = title || '';
-    row.querySelector('.hw-link-url').value = url || '';
-    row.querySelector('.remove-link-btn').onclick = (e) => { e.preventDefault(); row.remove(); state.hasUnsavedAdminChanges = true; };
-    document.getElementById('admin-hw-links-container').appendChild(row);
+    createLinkRow(document.getElementById('admin-hw-links-container'), {
+        rowClass: 'form-row hw-link-row',
+        titleCls: 'hw-link-title',
+        urlCls: 'hw-link-url',
+        titlePlaceholder: 'Название (напр. Часть 1)',
+        urlPlaceholder: 'Ссылка на PDF',
+        titleVal: title,
+        urlVal: url,
+        onRemove: () => { state.hasUnsavedAdminChanges = true; }
+    });
 }
 
 function createRefLinkRow(title = '', url = '') {
-    const row = document.createElement('div');
-    row.className = 'form-row ref-link-row';
-    row.innerHTML = `<div class="form-group" style="margin-bottom: 0;"><input type="text" class="form-input ref-link-title" placeholder="Название справочника"></div>
-                     <div class="form-group" style="margin-bottom: 0;"><input type="text" class="form-input ref-link-url" placeholder="Ссылка на PDF"></div>
-                     <button class="btn-secondary remove-link-btn" style="padding: 12px; color: var(--error); border-color: #333;" title="удалить">✕</button>`;
-    row.querySelector('.ref-link-title').value = title || '';
-    row.querySelector('.ref-link-url').value = url || '';
-    row.querySelector('.remove-link-btn').onclick = (e) => { e.preventDefault(); row.remove(); state.hasUnsavedAdminChanges = true; };
-    document.getElementById('admin-ref-links-container').appendChild(row);
+    createLinkRow(document.getElementById('admin-ref-links-container'), {
+        rowClass: 'form-row ref-link-row',
+        titleCls: 'ref-link-title',
+        urlCls: 'ref-link-url',
+        titlePlaceholder: 'Название справочника',
+        urlPlaceholder: 'Ссылка на PDF',
+        titleVal: title,
+        urlVal: url,
+        onRemove: () => { state.hasUnsavedAdminChanges = true; }
+    });
 }
 
 function createTestLinkRow(id = '', title = '', url = '', limit = '', questions = '', status = 'active') {
@@ -359,7 +332,7 @@ export async function loadCourseData(targetCourseId) {
     const courseForm = document.getElementById('admin-course-form');
     const rosterView = document.getElementById('admin-courses-roster-view');
     const courseId = (targetCourseId !== undefined ? targetCourseId : adminCourseSelect.value).trim();
-    closeCoursePanel();
+    if (courseModal) courseModal.close();
     if (!courseId) {
         state.activeAdminCourseId = '';
         state.hasUnsavedAdminChanges = false;
@@ -572,30 +545,33 @@ export function setupAdminCourses() {
         };
     });
 
+    const courseCreateModal = document.getElementById('course-create-modal');
+    courseModal = createModalController({
+        overlayId: 'course-panel-overlay',
+        tabSelector: '.course-modal-tab',
+        panelSelector: '.course-modal-panel',
+        closeBtnId: 'course-modal-close-btn',
+        ignoreEscapeWhen: () => Boolean(courseCreateModal && courseCreateModal.classList.contains('active')),
+        onOpen: () => {
+            const titleEl = document.getElementById('course-modal-title');
+            const subjPill = document.getElementById('course-modal-subject-pill');
+            const isMath = document.getElementById('admin-course-subject')?.value === 'math';
+            if (titleEl) titleEl.textContent = state.activeAdminCourseId || 'Курс';
+            if (subjPill) {
+                subjPill.textContent = isMath ? 'Математика' : 'Физика';
+                subjPill.className = `tag ${isMath ? 'green' : 'blue'}`;
+                subjPill.style.cssText = 'font-size: 0.72rem; padding: 3px 9px;';
+            }
+        },
+        onClose: () => updateCourseCockpitSummaries()
+    });
+
     document.querySelectorAll('.course-open-panel').forEach(tile => {
         tile.onclick = (e) => {
             e.preventDefault();
-            openCoursePanel(tile.dataset.panel);
+            courseModal.open(tile.dataset.panel);
         };
     });
-
-    const courseOverlay = document.getElementById('course-panel-overlay');
-    if (courseOverlay) {
-        courseOverlay.querySelectorAll('.course-modal-tab').forEach(tab => {
-            tab.onclick = (e) => {
-                e.preventDefault();
-                openCoursePanel(tab.dataset.panel);
-            };
-        });
-        courseOverlay.addEventListener('click', (e) => {
-            if (e.target === courseOverlay) closeCoursePanel();
-        });
-    }
-
-    document.getElementById('course-modal-close-btn').onclick = (e) => {
-        e.preventDefault();
-        closeCoursePanel();
-    };
 
     document.getElementById('course-modal-save-btn').onclick = async (e) => {
         e.preventDefault();
@@ -613,7 +589,6 @@ export function setupAdminCourses() {
         }
     };
 
-    const courseCreateModal = document.getElementById('course-create-modal');
     if (courseCreateModal) {
         courseCreateModal.addEventListener('click', (e) => {
             if (e.target === courseCreateModal) courseCreateModal.classList.remove('active');
@@ -621,13 +596,8 @@ export function setupAdminCourses() {
     }
 
     document.addEventListener('keydown', (e) => {
-        if (e.key !== 'Escape') return;
-        if (courseCreateModal && courseCreateModal.classList.contains('active')) {
+        if (e.key === 'Escape' && courseCreateModal && courseCreateModal.classList.contains('active')) {
             courseCreateModal.classList.remove('active');
-            return;
-        }
-        if (courseOverlay && courseOverlay.classList.contains('open')) {
-            closeCoursePanel();
         }
     });
 

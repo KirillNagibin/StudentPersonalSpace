@@ -1,4 +1,4 @@
-import { state } from './state.js?v=20261215a';
+import { state } from './state.js?v=20261215b';
 
 export function escapeHtml(value) {
     return String(value ?? '')
@@ -71,11 +71,6 @@ export function createSafeLinkElement(url, text, iconName, className = 'pdf-link
 }
 
 export function setupGlobalUI() {
-    window.toggleSidebar = function (sidebarId) {
-        const el = document.getElementById(sidebarId);
-        if (el) el.classList.toggle('open');
-    };
-
     window.switchAdminView = async function (viewId, element) {
         if (state.triggerAdminAutoSave) {
             await state.triggerAdminAutoSave();
@@ -94,12 +89,6 @@ export function setupGlobalUI() {
         } else if (viewId === 'flashcards') {
             applySubjectTheme(state.adminFcFilter === 'math' ? 'math' : 'physics');
         }
-    };
-
-    window.toggleAccordion = function (element) {
-        element.classList.toggle('open');
-        const content = element.nextElementSibling;
-        content.classList.toggle('active');
     };
 
     window.openTestOverlay = function (url) {

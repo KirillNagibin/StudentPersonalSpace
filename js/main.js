@@ -6,14 +6,15 @@ import {
     signOut,
     doc,
     getDoc
-} from './firebase-config.js?v=20261215a';
-import { state } from './state.js?v=20261215a';
-import { setupGlobalUI, setStudentSubjectUI, applySubjectTheme } from './ui.js?v=20261215a';
-import { setupHomeworkUpload } from './homework-upload.js?v=20261215a';
-import { setupStudentLogic, loadStudentSubjectData } from './student.js?v=20261215a';
-import { setupAdminFlashcards } from './admin/flashcards.js?v=20261215a';
-import { setupAdminCourses } from './admin/courses.js?v=20261215a';
-import { setupAdminStudents } from './admin/students.js?v=20261215a';
+} from './firebase-config.js?v=20261215b';
+import { state } from './state.js?v=20261215b';
+import { setupGlobalUI, setStudentSubjectUI, applySubjectTheme } from './ui.js?v=20261215b';
+import { getInitials } from './utils.js?v=20261215b';
+import { setupHomeworkUpload } from './homework-upload.js?v=20261215b';
+import { setupStudentLogic, loadStudentSubjectData } from './student.js?v=20261215b';
+import { setupAdminFlashcards } from './admin/flashcards.js?v=20261215b';
+import { setupAdminCourses } from './admin/courses.js?v=20261215b';
+import { setupAdminStudents } from './admin/students/index.js?v=20261215b';
 
 if (window.lucide) window.lucide.createIcons();
 
@@ -170,15 +171,7 @@ onAuthStateChanged(auth, async (user) => {
                 state.currentUserName = userData.name || user.email.split('@')[0];
                 const role = userData.role || 'student';
 
-                let initials = "УЧ";
-                if (state.currentUserName) {
-                    const nameParts = state.currentUserName.trim().split(/\s+/);
-                    if (nameParts.length > 1) {
-                        initials = (nameParts[0][0] + nameParts[1][0]).toUpperCase();
-                    } else if (nameParts.length === 1 && nameParts[0].length > 0) {
-                        initials = nameParts[0].substring(0, 2).toUpperCase();
-                    }
-                }
+                const initials = getInitials(state.currentUserName);
 
                 if (role === 'admin') {
                     document.title = 'Управление | Кабинет';
