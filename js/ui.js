@@ -9,6 +9,16 @@ export function escapeHtml(value) {
         .replace(/'/g, '&#39;');
 }
 
+export function inferCourseSubject(courseId, explicitSubject) {
+    if (explicitSubject === 'physics' || explicitSubject === 'math') return explicitSubject;
+    if (/матем|math|алгебр|геометр/i.test(courseId || '')) return 'math';
+    return 'physics';
+}
+
+export function applySubjectTheme(subject) {
+    document.body.dataset.theme = subject === 'math' ? 'math' : 'physics';
+}
+
 export function hasTestScore(score) {
     return score !== undefined && score !== null && String(score).trim() !== '';
 }
@@ -22,16 +32,25 @@ export function buildSkillTreeUrl(baseUrl, studentUid, isAdmin = false) {
 }
 
 export function setStudentSubjectUI(subject) {
-    state.studentCurrentSubject = subject;
-    document.title = subject === 'math' ? 'Личный кабинет | Математика' : 'Личный кабинет | Физика';
+    const normalized = subject === 'math' ? 'math' : 'physics';
+    state.studentCurrentSubject = normalized;
+    applySubjectTheme(normalized);
+    document.title = normalized === 'math' ? 'Личный кабинет | Математика' : 'Личный кабинет | Физика';
     document.querySelectorAll('.student-subject-tab').forEach(b => {
-        if (b.dataset.subject === subject) {
-            b.classList.add('active');
-            b.style.backgroundColor = 'var(--bg-hover)';
-        } else {
-            b.classList.remove('active');
-            b.style.backgroundColor = 'transparent';
-        }
+        b.classList.toggle('active', b.dataset.subject === normalized);
+    });
+    const fcIframe = document.getElementById('student-fc-iframe');
+    if (fcIframe && fcIframe.contentWindow) {
+        fcIframe.contentWindow.postMessage({ type: 'SET_THEME', theme: normalized }, '*');
+    }
+}
+
+export function setAdminSubjectUI(subject) {
+    const normalized = subject === 'math' ? 'math' : 'physics';
+    state.adminCurrentSubject = normalized;
+    applySubjectTheme(normalized);
+    document.querySelectorAll('.admin-subject-tab').forEach(b => {
+        b.classList.toggle('active', b.dataset.subject === normalized);
     });
 }
 
@@ -82,6 +101,15 @@ export function setupGlobalUI() {
         element.classList.add('active');
         document.querySelectorAll('.admin-section').forEach(el => el.classList.remove('active'));
         document.getElementById('admin-section-' + viewId).classList.add('active');
+
+        if (viewId === 'courses') {
+            applySubjectTheme(state.adminCourseSubject || 'physics');
+        } else if (viewId === 'students') {
+            applySubjectTheme(state.adminCurrentSubject || 'physics');
+        } else if (viewId === 'flashcards') {
+            applySubjectTheme(state.adminFcFilter === 'math' ? 'math' : 'physics');
+        }
+
         if (window.innerWidth <= 768) document.getElementById('admin-sidebar').classList.remove('open');
     };
 

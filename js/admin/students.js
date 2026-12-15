@@ -14,7 +14,8 @@ import {
     arrayRemove
 } from '../firebase-config.js';
 import { state } from '../state.js';
-import { buildSkillTreeUrl, hasTestScore, escapeHtml } from '../ui.js';
+import { buildSkillTreeUrl, hasTestScore, escapeHtml, setAdminSubjectUI } from '../ui.js';
+import { renderCourseSelectOptions } from './courses.js';
 
 export function setupAdminStudents() {
     const studentSelector = document.getElementById('admin-student-selector');
@@ -40,17 +41,42 @@ export function setupAdminStudents() {
 
     async function fetchStudentsForAdmin() {
         try {
-            const q = query(collection(db, "users"));
-            const querySnapshot = await getDocs(q);
+            const [usersSnap, progressSnap] = await Promise.all([
+                getDocs(query(collection(db, "users"))),
+                getDocs(collection(db, "students_progress"))
+            ]);
+
+            const pendingCounts = {};
+            progressSnap.forEach((docSnap) => {
+                const pList = docSnap.data()?.pending_hw;
+                if (Array.isArray(pList) && pList.length > 0) {
+                    pendingCounts[docSnap.id] = pList.length;
+                }
+            });
+
             const currentSelection = studentSelector.value;
             studentSelector.innerHTML = '<option value="">-- Выберите ученика --</option>';
 
-            querySnapshot.forEach((docSnap) => {
+            const students = [];
+            usersSnap.forEach((docSnap) => {
                 const data = docSnap.data();
                 if (data.role === 'admin') return;
+                students.push({
+                    id: docSnap.id,
+                    data,
+                    pendingCount: pendingCounts[docSnap.id] || 0
+                });
+            });
 
+            // Ученики с непроверенными ДЗ — сверху, далее по алфавиту
+            students.sort((a, b) => {
+                if (b.pendingCount !== a.pendingCount) return b.pendingCount - a.pendingCount;
+                return (a.data.name || '').localeCompare(b.data.name || '', 'ru');
+            });
+
+            students.forEach(({ id, data, pendingCount }) => {
                 const option = document.createElement('option');
-                option.value = docSnap.id;
+                option.value = id;
 
                 const courseString = [];
                 const physCourse = data.physics_course_id || data.course_id;
@@ -59,7 +85,8 @@ export function setupAdminStudents() {
                 const cDisplay = courseString.length > 0 ? courseString.join(' | ') : 'Без курсов';
 
                 const isIndText = data.is_individual ? ' 👤 Индив.' : '';
-                option.textContent = `${data.name || 'Без имени'} (${cDisplay})${isIndText}`;
+                const pendingPrefix = pendingCount > 0 ? `🔴 [${pendingCount} ДЗ] ` : '';
+                option.textContent = `${pendingPrefix}${data.name || 'Без имени'} (${cDisplay})${isIndText}`;
                 studentSelector.appendChild(option);
             });
             if (currentSelection) studentSelector.value = currentSelection;
@@ -68,33 +95,80 @@ export function setupAdminStudents() {
         }
     }
 
+    function updatePendingTabBadges(hwArray) {
+        const list = hwArray || [];
+        let physCount = 0;
+        let mathCount = 0;
+        list.forEach(hw => {
+            if (hw.subject === 'math') mathCount++;
+            else physCount++;
+        });
+        const physBadge = document.getElementById('admin-tab-badge-physics');
+        const mathBadge = document.getElementById('admin-tab-badge-math');
+        if (physBadge) {
+            physBadge.textContent = physCount > 0 ? String(physCount) : '';
+            physBadge.classList.toggle('visible', physCount > 0);
+        }
+        if (mathBadge) {
+            mathBadge.textContent = mathCount > 0 ? String(mathCount) : '';
+            mathBadge.classList.toggle('visible', mathCount > 0);
+        }
+    }
+
     function renderPendingHW(hwArray) {
+        updatePendingTabBadges(hwArray);
         const list = document.getElementById('admin-pending-hw-list');
         list.innerHTML = '';
-        if (!hwArray || hwArray.length === 0) {
-            list.innerHTML = '<div style="color: var(--text-muted); font-size: 0.9rem;">Нет новых работ.</div>';
-            return;
+        const allItems = hwArray || [];
+
+        const currentSubj = state.adminCurrentSubject;
+        const otherSubj = currentSubj === 'physics' ? 'math' : 'physics';
+        const visibleItems = allItems.filter(hw => !hw.subject || hw.subject === currentSubj);
+        const otherCount = allItems.filter(hw => hw.subject === otherSubj).length;
+
+        if (visibleItems.length === 0) {
+            const emptyMsg = document.createElement('div');
+            emptyMsg.style.cssText = 'color: var(--text-muted); font-size: 0.9rem;';
+            emptyMsg.textContent = `Нет новых работ по предмету «${currentSubj === 'physics' ? 'Физика' : 'Математика'}».`;
+            list.appendChild(emptyMsg);
+        } else {
+            visibleItems.slice().reverse().forEach((hw) => {
+                const item = document.createElement('div');
+                item.style.cssText = "display: flex; justify-content: space-between; align-items: center; padding: 12px; background: rgba(0,0,0,0.2); border: 1px solid var(--border); border-radius: 8px; gap: 12px;";
+                const d = new Date(hw.timestamp).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+                const urlsHtml = (hw.file_urls || []).map((u, j) => `<a href="${escapeHtml(u)}" class="pdf-link" target="_blank" style="font-size: 0.8rem; margin-right: 12px;">Файл ${j + 1}</a>`).join('');
+                const subjTag = hw.subject === 'math'
+                    ? '<span class="tag green" style="padding: 2px 8px; font-size: 0.72rem; margin-left: 8px;">Математика</span>'
+                    : (hw.subject === 'physics'
+                        ? '<span class="tag blue" style="padding: 2px 8px; font-size: 0.72rem; margin-left: 8px;">Физика</span>'
+                        : '<span class="tag gray" style="padding: 2px 8px; font-size: 0.72rem; margin-left: 8px;">Без предмета</span>');
+
+                item.innerHTML = `
+                    <div style="flex:1;">
+                        <div style="font-weight: 500;">Тема: <span style="color: var(--accent-light);">${escapeHtml(hw.topic)}</span>${subjTag}</div>
+                        <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 4px;">Отправлено: ${escapeHtml(d)}</div>
+                        <div style="margin-top: 8px;">${urlsHtml}</div>
+                    </div>
+                    <div style="display: flex; gap: 8px;">
+                        <button class="btn-primary btn-eval-pending" data-id="${escapeHtml(hw.id)}" style="padding: 6px 12px; font-size: 0.85rem;">Оценить</button>
+                        <button class="btn-danger btn-delete-pending" data-id="${escapeHtml(hw.id)}" style="padding: 6px 12px; font-size: 0.85rem;">Удалить</button>
+                    </div>
+                `;
+                list.appendChild(item);
+            });
         }
 
-        hwArray.slice().reverse().forEach((hw) => {
-            const item = document.createElement('div');
-            item.style.cssText = "display: flex; justify-content: space-between; align-items: center; padding: 12px; background: rgba(0,0,0,0.2); border: 1px solid var(--border); border-radius: 8px;";
-            const d = new Date(hw.timestamp).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-            const urlsHtml = (hw.file_urls || []).map((u, j) => `<a href="${escapeHtml(u)}" class="pdf-link" target="_blank" style="font-size: 0.8rem; margin-right: 12px;">Файл ${j + 1}</a>`).join('');
-
-            item.innerHTML = `
-                <div style="flex:1;">
-                    <div style="font-weight: 500;">Тема: <span style="color: var(--accent);">${escapeHtml(hw.topic)}</span></div>
-                    <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 4px;">Отправлено: ${escapeHtml(d)}</div>
-                    <div style="margin-top: 8px;">${urlsHtml}</div>
-                </div>
-                <div style="display: flex; gap: 8px;">
-                    <button class="btn-primary btn-eval-pending" data-id="${escapeHtml(hw.id)}" style="padding: 6px 12px; font-size: 0.85rem;">Оценить</button>
-                    <button class="btn-danger btn-delete-pending" data-id="${escapeHtml(hw.id)}" style="padding: 6px 12px; font-size: 0.85rem;">Удалить</button>
-                </div>
-            `;
-            list.appendChild(item);
-        });
+        if (otherCount > 0) {
+            const otherLabel = otherSubj === 'math' ? 'Математике' : 'Физике';
+            const notice = document.createElement('div');
+            notice.style.cssText = 'margin-top: 8px; padding: 10px 14px; border-radius: 8px; background: rgba(255,255,255,0.03); border: 1px dashed var(--border); display: flex; justify-content: space-between; align-items: center; font-size: 0.85rem; color: var(--text-muted);';
+            notice.innerHTML = `<span>Есть ещё непроверенные работы по ${otherLabel}: <strong style="color: var(--text-main);">${otherCount}</strong></span><button type="button" class="btn-secondary switch-other-subj-btn" style="padding: 4px 10px; font-size: 0.8rem;">Перейти</button>`;
+            notice.querySelector('.switch-other-subj-btn').onclick = () => {
+                const targetTab = document.querySelector(`.admin-subject-tab[data-subject="${otherSubj}"]`);
+                if (targetTab) targetTab.click();
+            };
+            list.appendChild(notice);
+        }
 
         list.querySelectorAll('.btn-delete-pending').forEach(btn => {
             btn.onclick = async (e) => {
@@ -108,6 +182,7 @@ export function setupAdminStudents() {
                         adminArchiveState.pending_hw = adminArchiveState.pending_hw.filter(h => h.id !== id);
                         if (adminArchiveEditState.pendingHw === id) adminArchiveEditState.pendingHw = null;
                         renderPendingHW(adminArchiveState.pending_hw);
+                        fetchStudentsForAdmin();
                     } catch (err) {
                         console.error(err);
                         e.target.disabled = false;
@@ -260,7 +335,13 @@ export function setupAdminStudents() {
         const isInd = state.adminRawUserData.is_individual === true;
         document.getElementById('admin-change-student-ind').checked = isInd;
         document.getElementById('current-student-course-display').innerHTML = escapeHtml(courseId || 'Не назначен') + (isInd ? ' <span class="tag green" style="font-size: 0.7rem; margin-left: 8px;">Индивидуально</span>' : '');
-        document.getElementById('admin-change-student-course').value = courseId || '';
+        renderCourseSelectOptions(
+            document.getElementById('admin-change-student-course'),
+            state.adminCurrentSubject,
+            courseId || '',
+            false,
+            '-- Выберите новый курс --'
+        );
 
         let courseData = null;
         if (courseId) {
@@ -489,14 +570,9 @@ export function setupAdminStudents() {
             if (state.hasUnsavedAdminChanges && state.triggerAdminAutoSave) {
                 await state.triggerAdminAutoSave();
             }
-            document.querySelectorAll('.admin-subject-tab').forEach(b => {
-                b.classList.remove('active');
-                b.style.backgroundColor = 'transparent';
-            });
             const target = e.target.closest('.admin-subject-tab');
-            target.classList.add('active');
-            target.style.backgroundColor = 'var(--bg-hover)';
-            state.adminCurrentSubject = target.dataset.subject;
+            if (!target) return;
+            setAdminSubjectUI(target.dataset.subject);
             if (state.selectedStudentUid) renderAdminStudentEditor();
         };
     });
@@ -565,6 +641,12 @@ export function setupAdminStudents() {
 
         const userDoc = await getDoc(doc(db, 'users', state.selectedStudentUid));
         state.adminRawUserData = userDoc.exists() ? userDoc.data() : {};
+
+        // Умный выбор предмета для редактора ученика
+        const hasPhys = Boolean(state.adminRawUserData.physics_course_id || state.adminRawUserData.course_id);
+        const hasMath = Boolean(state.adminRawUserData.math_course_id);
+        const smartSubject = (!hasPhys && hasMath) ? 'math' : 'physics';
+        setAdminSubjectUI(smartSubject);
 
         renderAdminStudentEditor();
     };
@@ -783,12 +865,14 @@ export function setupAdminStudents() {
         }
 
         try {
+            const hadRemovedPending = adminArchiveState.removed_pending_hw.length > 0;
             await setDoc(doc(db, 'students_progress', state.selectedStudentUid), progressPayload, { merge: true });
             adminArchiveState.removed_pending_hw = [];
             adminArchiveState.checkpoints_results = nextCheckpoints;
             adminArchiveState.isLegacyPhysics = false;
             status.textContent = "Успешно сохранено!";
             state.hasUnsavedAdminChanges = false;
+            if (hadRemovedPending) fetchStudentsForAdmin();
             setTimeout(() => { status.textContent = ""; }, 3000);
         } catch (error) {
             console.error(error);

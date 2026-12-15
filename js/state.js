@@ -15,6 +15,9 @@ export const state = {
 
     // Состояние админки
     adminCurrentSubject: 'physics',
+    adminCourseSubject: 'physics',
+    adminFcFilter: 'all',
+    coursesMeta: {},
     adminRawUserData: {},
     selectedStudentUid: null,
     activeAdminCourseId: '',

@@ -20,17 +20,36 @@
     <script type="text/javascript" id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js"></script>
 
     <style>
-        :root {
-            /* Палитра из личного кабинета */
+        :root,
+        body[data-theme="physics"] {
+            /* Палитра из личного кабинета — Физика (синяя тема) */
             --bg-main: #121212;
             --bg-sidebar: #191919;
             --bg-card: #1e1e1e;
             --bg-hover: rgba(255, 255, 255, 0.05);
             --border: #333333;
-            --accent: #4CAF50;
-            --accent-hover: #45a049;
+            --accent: #2196F3;
+            --accent-light: #42A5F5;
+            --accent-hover: #1E88E5;
+            --accent-bg: #132233;
+            --accent-bg-hover: #172b40;
+            --accent-soft: rgba(33, 150, 243, 0.07);
+            --accent-border: rgba(33, 150, 243, 0.35);
+            --accent-border-hover: rgba(33, 150, 243, 0.55);
             --text-main: #ffffff;
             --text-muted: #888888;
+        }
+
+        body[data-theme="math"] {
+            /* Математика (зелёная тема) */
+            --accent: #4CAF50;
+            --accent-light: #66BB6A;
+            --accent-hover: #45a049;
+            --accent-bg: #172417;
+            --accent-bg-hover: #1a2d1a;
+            --accent-soft: rgba(76, 175, 80, 0.07);
+            --accent-border: rgba(76, 175, 80, 0.35);
+            --accent-border-hover: rgba(76, 175, 80, 0.55);
         }
 
         * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -109,7 +128,19 @@
             /* Обратная сторона перевернута на 180 градусов изначально */
             transform: rotateY(180deg);
             border-color: var(--accent);
-            background: linear-gradient(145deg, var(--bg-card) 0%, rgba(76, 175, 80, 0.05) 100%);
+            background: linear-gradient(145deg, var(--bg-card) 0%, var(--accent-soft) 100%);
+        }
+
+        .accent-text { color: var(--accent); }
+        .accent-text-light { color: var(--accent-light); }
+
+        .mix-card {
+            border: 1px solid var(--accent-border);
+            background-color: var(--accent-bg);
+        }
+        .mix-card:hover {
+            background-color: var(--accent-bg-hover);
+            border-color: var(--accent-border-hover);
         }
 
         /* Стили кнопок (под стиль админки) */
@@ -120,9 +151,12 @@
             transition: all 0.2s;
         }
         .menu-btn:hover {
-            border-color: rgba(255, 255, 255, 0.2);
+            border-color: var(--accent-border);
             background-color: var(--bg-hover);
             transform: translateY(-2px);
+        }
+        .menu-btn:hover .topic-title {
+            color: var(--accent-light);
         }
 
         /* Скроллбар */
@@ -135,29 +169,29 @@
         @media (max-width: 640px) {
             .scene { height: 55vh; }
             .card-face { font-size: 1.05rem; padding: 20px 16px; }
-            .menu-btn { padding: 16px !important; h-auto; min-height: 100px; }
+            .menu-btn { padding: 16px !important; height: auto; min-height: 100px; }
             h1 { font-size: 1.5rem !important; }
         }
     </style>
 </head>
-<body>
+<body data-theme="physics">
 
     <div id="view-menu" class="view-active flex-col h-full p-4 md:p-12 overflow-y-auto">
         <div class="max-w-4xl w-full mx-auto">
             <h1 class="text-2xl md:text-3xl font-bold mb-2 flex items-center gap-3">
-                <i data-lucide="layers" class="text-green-500 w-7 h-7 md:w-8 md:h-8"></i>
+                <i data-lucide="layers" class="accent-text w-7 h-7 md:w-8 md:h-8"></i>
                 Тренировка по карточкам
             </h1>
             <p class="text-sm md:text-base text-gray-400 mb-8">Выберите тему для повторения или запустите глобальный микс.</p>
 
-            <!-- Большая кнопка "Случайные: Вся физика" -->
-            <button id="global-mix-btn" onclick="app.startPractice('all')" class="w-full relative overflow-hidden rounded-xl border border-green-500/30 bg-[#172417] p-6 md:p-8 mb-8 text-left transition-all hover:bg-[#1a2d1a] hover:border-green-500/50 group shadow-lg">
+            <!-- Большая кнопка "Глобальный Микс" -->
+            <button id="global-mix-btn" onclick="app.startPractice('all')" class="mix-card w-full relative overflow-hidden rounded-xl p-6 md:p-8 mb-8 text-left transition-all group shadow-lg">
                 <div class="absolute right-0 top-0 opacity-10 transform translate-x-4 -translate-y-4 group-hover:scale-110 transition-transform duration-500 pointer-events-none">
                     <i data-lucide="zap" class="w-32 h-32 md:w-48 md:h-48"></i>
                 </div>
-                <h2 class="text-xl md:text-2xl font-bold text-green-400 mb-2">Глобальный Микс</h2>
+                <h2 class="text-xl md:text-2xl font-bold accent-text-light mb-2">Глобальный Микс</h2>
                 <p class="text-xs md:text-sm text-gray-300 max-w-[80%]">Перемешать все доступные карточки из всех тем для комплексной проверки знаний.</p>
-                <div class="mt-4 flex items-center gap-2 text-sm font-semibold text-green-500">
+                <div class="mt-4 flex items-center gap-2 text-sm font-semibold accent-text">
                     Начать тренировку <i data-lucide="arrow-right" class="w-4 h-4"></i>
                 </div>
             </button>
@@ -200,7 +234,7 @@
                         </div>
                     </div>
                     <div class="card-face card-face-back">
-                        <span class="text-xs md:text-sm text-green-500 font-semibold mb-4 uppercase tracking-wider">Ответ</span>
+                        <span class="text-xs md:text-sm accent-text font-semibold mb-4 uppercase tracking-wider">Ответ</span>
                         <div id="card-answer-text" class="text-lg md:text-2xl font-medium text-white flex-1 flex items-center justify-center w-full">Загрузка...</div>
                     </div>
                 </div>
@@ -209,7 +243,7 @@
             <!-- Блок управления внизу -->
             <div class="mt-8 md:mt-12 w-full max-w-sm px-4">
                 <button id="btn-next-card" onclick="app.nextCard()" class="w-full bg-[#1e1e1e] hover:bg-[#252525] text-white font-semibold py-4 px-6 rounded-xl border border-[#333] transition-all flex items-center justify-center gap-2 shadow-lg active:scale-95">
-                    Следующая карточка <i data-lucide="arrow-right" class="w-5 h-5 text-green-500"></i>
+                    Следующая карточка <i data-lucide="arrow-right" class="w-5 h-5 accent-text"></i>
                 </button>
             </div>
         </div>
@@ -260,8 +294,20 @@
                 window.addEventListener('message', this.handleMessage.bind(this));
             },
 
+            applyTheme(theme) {
+                if (theme === 'physics' || theme === 'math') {
+                    document.body.dataset.theme = theme;
+                }
+            },
+
             handleMessage(event) {
-                if (event.data && event.data.type === 'LOAD_FLASHCARDS') {
+                if (!event.data) return;
+                if (event.data.type === 'SET_THEME') {
+                    this.applyTheme(event.data.theme);
+                    return;
+                }
+                if (event.data.type === 'LOAD_FLASHCARDS') {
+                    if (event.data.theme) this.applyTheme(event.data.theme);
                     if (event.data.data && typeof event.data.data === 'object') {
                         this.database = event.data.data;
                         if (document.getElementById('view-practice').classList.contains('view-active')) {
@@ -297,7 +343,7 @@
                     btn.onclick = () => this.startPractice(key);
                     
                     btn.innerHTML = `
-                        <div class="font-semibold text-lg text-white group-hover:text-green-400 transition-colors line-clamp-2">${topic.title}</div>
+                        <div class="topic-title font-semibold text-lg text-white transition-colors line-clamp-2">${topic.title}</div>
                         <div class="text-sm text-gray-500 mt-3 flex items-center gap-2">
                             <i data-lucide="library" class="w-4 h-4"></i> ${cardCount} карточек
                         </div>

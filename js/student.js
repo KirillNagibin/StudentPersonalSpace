@@ -37,7 +37,10 @@ export function setupStudentLogic() {
     });
 }
 
+let lastFcPayloadSignature = null;
+
 export function loadStudentSubjectData() {
+    lastFcPayloadSignature = null;
     if (state.unsubCourse) { state.unsubCourse(); state.unsubCourse = null; }
     if (state.unsubProgress) { state.unsubProgress(); state.unsubProgress = null; }
 
@@ -248,13 +251,18 @@ export function updateStudentDashboardUI() {
                 }
             }
 
+            const theme = state.studentCurrentSubject;
+            const signature = JSON.stringify({ theme, data: filteredData });
             const sendCards = () => {
                 if (fcIframe.contentWindow) {
-                    fcIframe.contentWindow.postMessage({ type: 'LOAD_FLASHCARDS', data: filteredData }, '*');
+                    fcIframe.contentWindow.postMessage({ type: 'LOAD_FLASHCARDS', data: filteredData, theme }, '*');
                 }
             };
             fcIframe.onload = sendCards;
-            sendCards();
+            if (signature !== lastFcPayloadSignature) {
+                lastFcPayloadSignature = signature;
+                sendCards();
+            }
         }).catch(e => console.error("Ошибка загрузки базы карточек", e));
     }
 }

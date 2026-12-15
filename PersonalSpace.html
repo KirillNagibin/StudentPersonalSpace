@@ -10,7 +10,7 @@
 
     <link rel="stylesheet" href="./css/styles.css">
 </head>
-<body>
+<body data-theme="physics">
     <div id="login-screen" class="login-screen">
         <div class="login-card">
             <h2>Вход в систему</h2>
@@ -40,6 +40,13 @@
             <div class="form-group" style="margin-top: 20px;">
                 <label>Название или ID курса (можно на русском)</label>
                 <input type="text" id="new-course-id-input" class="form-input" maxlength="100" placeholder="например: Физика 11 класс">
+            </div>
+            <div class="form-group">
+                <label>Предмет курса</label>
+                <select id="new-course-subject-input" class="form-select">
+                    <option value="physics">Физика (синяя тема)</option>
+                    <option value="math">Математика (зелёная тема)</option>
+                </select>
             </div>
             <div style="display: flex; gap: 12px; justify-content: flex-end; margin-top: 24px;">
                 <button class="btn-secondary" onclick="document.getElementById('course-create-modal').classList.remove('active')">Отмена</button>
@@ -79,6 +86,13 @@
                 <label>Название темы (для учеников)</label>
                 <input type="text" id="new-fc-topic-title" class="form-input" placeholder="например: Оптика">
             </div>
+            <div class="form-group">
+                <label>Предмет темы</label>
+                <select id="new-fc-topic-subject" class="form-select">
+                    <option value="physics">Физика</option>
+                    <option value="math">Математика</option>
+                </select>
+            </div>
             
             <div style="display: flex; gap: 12px; justify-content: flex-end; margin-top: 24px;">
                 <button class="btn-secondary" onclick="document.getElementById('fc-topic-create-modal').classList.remove('active')">Отмена</button>
@@ -107,8 +121,8 @@
                 </div>
 
                 <!-- Переключатель предметов для ученика -->
-                <div id="student-subject-switcher" style="padding: 0 24px 16px 24px; display: flex; gap: 8px; border-bottom: 1px solid var(--border); margin-bottom: 8px;">
-                    <button class="btn-secondary student-subject-tab active" data-subject="physics" style="flex: 1; padding: 6px; font-size: 0.85rem; background-color: var(--bg-hover);">Физика</button>
+                <div id="student-subject-switcher" style="padding: 0 24px 16px 24px; display: none; gap: 8px; border-bottom: 1px solid var(--border); margin-bottom: 8px;">
+                    <button class="btn-secondary student-subject-tab active" data-subject="physics" style="flex: 1; padding: 6px; font-size: 0.85rem;">Физика</button>
                     <button class="btn-secondary student-subject-tab" data-subject="math" style="flex: 1; padding: 6px; font-size: 0.85rem;">Математика</button>
                 </div>
 
@@ -137,7 +151,7 @@
                                     <div id="course-progress-percent" style="font-size: 1.5rem; font-weight: 700; color: var(--accent);">0%</div>
                                 </div>
                                 <div style="width: 100%; height: 8px; background-color: var(--bg-main); border-radius: 4px; overflow: hidden; border: 1px solid var(--border);">
-                                    <div id="course-progress-fill" style="width: 0%; height: 100%; background: linear-gradient(90deg, #1a2d1a, var(--accent)); transition: width 1s ease-out; box-shadow: 0 0 10px rgba(76, 175, 80, 0.5);"></div>
+                                    <div id="course-progress-fill" style="width: 0%; height: 100%; background: linear-gradient(90deg, var(--accent-dark), var(--accent)); transition: width 1s ease-out; box-shadow: 0 0 10px var(--accent-glow);"></div>
                                 </div>
                             </div>
 
@@ -165,7 +179,7 @@
                                 </div>
                             </div>
 
-                            <div class="card" style="margin-bottom: 32px; border-color: var(--accent); background: linear-gradient(145deg, var(--bg-card) 0%, rgba(76, 175, 80, 0.05) 100%);">
+                            <div class="card" style="margin-bottom: 32px; border-color: var(--accent); background: linear-gradient(145deg, var(--bg-card) 0%, var(--accent-soft-subtle) 100%);">
                                 <div class="card-header"><span style="color: var(--accent); font-weight: 600;">Подключение к онлайн-уроку</span><i data-lucide="video" style="color: var(--accent);"></i></div>
                                 <div id="dash-lesson-link-container" style="margin-top: 16px; display: flex; align-items: center; justify-content: center;">
                                     <span style="color: var(--text-muted); font-size: 0.9rem;">Загрузка...</span>
@@ -335,6 +349,14 @@
 
                             <div class="card" id="admin-course-form" style="opacity: 0.5; pointer-events: none; transition: opacity 0.3s; padding: 24px;">
                                 <h2>Редактирование контента</h2>
+
+                                <div class="form-group" style="margin-bottom: 16px;">
+                                    <label>Предмет курса (определяет цветовую тему и группировку)</label>
+                                    <select id="admin-course-subject" class="form-select" style="max-width: 340px;">
+                                        <option value="physics">Физика (синяя тема)</option>
+                                        <option value="math">Математика (зелёная тема)</option>
+                                    </select>
+                                </div>
                                 
                                 <div class="accordion-header open" onclick="toggleAccordion(this)">
                                     <span>Сроки проведения курса</span>
@@ -470,6 +492,11 @@
                                         <h3 style="margin: 0; font-size: 1.1rem;">Темы</h3>
                                         <button id="admin-fc-add-topic" class="btn-secondary" style="padding: 6px 10px; font-size: 0.85rem;"><i data-lucide="plus" style="width: 14px; height: 14px;"></i> Тема</button>
                                     </div>
+                                    <div class="fc-filter-bar">
+                                        <button type="button" class="fc-filter-btn active" data-filter="all">Все</button>
+                                        <button type="button" class="fc-filter-btn" data-filter="physics">Физика</button>
+                                        <button type="button" class="fc-filter-btn" data-filter="math">Математика</button>
+                                    </div>
                                     <div id="admin-fc-topics-list" style="overflow-y: auto; flex: 1;">
                                         <div class="placeholder-text">Загрузка тем...</div>
                                     </div>
@@ -546,9 +573,9 @@
                             <div id="admin-student-editor" style="display: none; flex-direction: column; gap: 24px;">
                                 
                                 <!-- Вкладки предметов для редактора ученика -->
-                                <div style="display: flex; gap: 16px; padding-bottom: 16px; border-bottom: 1px solid var(--border);">
-                                    <button class="btn-secondary admin-subject-tab active" data-subject="physics" style="background-color: var(--bg-hover);"><i data-lucide="atom" style="width:18px; margin-right: 8px;"></i> Физика</button>
-                                    <button class="btn-secondary admin-subject-tab" data-subject="math"><i data-lucide="calculator" style="width:18px; margin-right: 8px;"></i> Математика</button>
+                                <div style="display: flex; gap: 16px; padding-bottom: 16px; border-bottom: 1px solid var(--border); flex-wrap: wrap;">
+                                    <button class="btn-secondary admin-subject-tab active" data-subject="physics"><i data-lucide="atom" style="width:18px; margin-right: 4px;"></i> Физика <span id="admin-tab-badge-physics" class="pending-tab-badge"></span></button>
+                                    <button class="btn-secondary admin-subject-tab" data-subject="math"><i data-lucide="calculator" style="width:18px; margin-right: 4px;"></i> Математика <span id="admin-tab-badge-math" class="pending-tab-badge"></span></button>
                                 </div>
 
                                 <div class="card" style="margin-bottom: 0;">
@@ -570,7 +597,7 @@
                                     </div>
                                 </div>
 
-                                <div class="card" style="padding: 0; border-color: var(--accent); background: linear-gradient(145deg, var(--bg-card) 0%, rgba(76, 175, 80, 0.03) 100%); overflow: hidden;">
+                                <div class="card" style="padding: 0; border-color: var(--accent); background: linear-gradient(145deg, var(--bg-card) 0%, var(--accent-soft-subtle) 100%); overflow: hidden;">
                                     <div class="accordion-header open" onclick="toggleAccordion(this)" style="margin-top: 0; border: none; background: transparent; padding: 24px; align-items: flex-start;">
                                         <div style="display: flex; flex-direction: column; align-items: flex-start; gap: 8px;">
                                             <span style="color: var(--accent); font-size: 1.1rem; font-weight: 600;"><i data-lucide="user" style="width: 18px; margin-right: 8px; vertical-align: middle;"></i>Управление индивидуальным занятием</span>

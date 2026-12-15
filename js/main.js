@@ -8,7 +8,7 @@ import {
     getDoc
 } from './firebase-config.js';
 import { state } from './state.js';
-import { setupGlobalUI, setStudentSubjectUI } from './ui.js';
+import { setupGlobalUI, setStudentSubjectUI, applySubjectTheme } from './ui.js';
 import { setupHomeworkUpload } from './homework-upload.js';
 import { setupStudentLogic, loadStudentSubjectData } from './student.js';
 import { setupAdminFlashcards } from './admin/flashcards.js';
@@ -160,6 +160,7 @@ onAuthStateChanged(auth, async (user) => {
 
                 if (role === 'admin') {
                     document.title = 'Управление | Кабинет';
+                    applySubjectTheme(state.adminCourseSubject || 'physics');
                     document.getElementById('student-view').classList.remove('active');
                     document.getElementById('admin-view').classList.add('active');
                     document.getElementById('admin-profile-name').textContent = state.currentUserName;
@@ -178,8 +179,15 @@ onAuthStateChanged(auth, async (user) => {
 
                     state.studentRawDbData = userData;
 
+                    const hasPhysics = Boolean(userData.physics_course_id || userData.course_id);
+                    const hasMath = Boolean(userData.math_course_id);
+                    const switcher = document.getElementById('student-subject-switcher');
+                    if (switcher) {
+                        switcher.style.display = (hasPhysics && hasMath) ? 'flex' : 'none';
+                    }
+
                     // Умный выбор предмета при загрузке: если физики нет, но есть матем, открываем матем
-                    const defaultSubject = (!userData.physics_course_id && !userData.course_id && userData.math_course_id) ? 'math' : 'physics';
+                    const defaultSubject = (!hasPhysics && hasMath) ? 'math' : 'physics';
                     setStudentSubjectUI(defaultSubject);
 
                     loadStudentSubjectData();
@@ -196,6 +204,10 @@ onAuthStateChanged(auth, async (user) => {
         state.currentUserUid = null;
         state.currentUserName = null;
         state.studentRawDbData = {};
+        state.studentFilesQueue = [];
+        state.hasUnsavedAdminChanges = false;
+        const switcher = document.getElementById('student-subject-switcher');
+        if (switcher) switcher.style.display = 'none';
         setStudentSubjectUI('physics');
         document.title = 'Личный кабинет | Вход';
         appScreen.style.display = 'none';

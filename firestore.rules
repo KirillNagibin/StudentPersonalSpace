@@ -17,6 +17,7 @@ rules_version = '2';
 // Collection: /courses/{courseId}
 // Document ID: Course identifier or '_global_flashcards_'
 // Fields (regular course):
+//   - subject: string (optional, 'physics' | 'math') - Course subject
 //   - start_date: string (optional, <= 50 chars)
 //   - end_date: string (optional, <= 50 chars)
 //   - topic_title: string (optional, <= 500 chars)
@@ -39,7 +40,8 @@ rules_version = '2';
 //       Each student-submitted item:
 //         { id: string (1..64), topic: string (1..300),
 //           file_urls: list<http(s) URL> (1..20 items, joined <= 20000 chars),
-//           timestamp: int (> 0) }
+//           timestamp: int (> 0),
+//           subject?: string ('physics' | 'math') }
 //   - physics: map (optional, <= 30 keys)
 //       - tests_results: map (student append-only, <= 200 entries;
 //           key: string 1..100 chars;
@@ -152,6 +154,7 @@ service cloud.firestore {
                 data.json_data.size() <= 900000) ||
                (courseId != '_global_flashcards_' &&
                 data.size() <= 30 &&
+                (!('subject' in data) || (data.subject is string && data.subject in ['physics', 'math'])) &&
                 isValidOptionalString(data, 'start_date', 50) &&
                 isValidOptionalString(data, 'end_date', 50) &&
                 isValidOptionalString(data, 'topic_title', 500) &&
@@ -176,8 +179,9 @@ service cloud.firestore {
     // non-HTTP(S) schemes (e.g. javascript:), and caps total URL payload size.
     function isValidPendingHwItem(item) {
       return item is map &&
-             item.keys().hasOnly(['id', 'topic', 'file_urls', 'timestamp']) &&
              item.keys().hasAll(['id', 'topic', 'file_urls', 'timestamp']) &&
+             item.keys().hasOnly(['id', 'topic', 'file_urls', 'timestamp', 'subject']) &&
+             (!('subject' in item) || (item.subject is string && item.subject in ['physics', 'math'])) &&
              item.id is string &&
              item.id.size() > 0 &&
              item.id.size() <= 64 &&

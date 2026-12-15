@@ -1,6 +1,6 @@
 import { db, doc, getDoc, setDoc, collection, getDocs } from '../firebase-config.js';
 import { state } from '../state.js';
-import { escapeHtml } from '../ui.js';
+import { escapeHtml, inferCourseSubject, applySubjectTheme } from '../ui.js';
 import { renderCourseFcCheckboxes, isAdminFlashcardsLoaded } from './flashcards.js';
 
 function createTheoryLinkRow(title = '', url = '') {
@@ -105,6 +105,49 @@ function createCourseCheckpointRow(id = '', title = '', url = '', status = 'gray
     document.getElementById('admin-course-checkpoints-container').appendChild(row);
 }
 
+export function renderCourseSelectOptions(selectEl, preferredSubject = null, prevVal = '', preserveUnsavedOption = false, placeholder = '-- Выберите курс --') {
+    if (!selectEl) return;
+
+    const physIds = [];
+    const mathIds = [];
+    Object.keys(state.coursesMeta).sort().forEach(id => {
+        if (state.coursesMeta[id]?.subject === 'math') mathIds.push(id);
+        else physIds.push(id);
+    });
+
+    const buildGroup = (label, ids) => {
+        if (ids.length === 0) return '';
+        const opts = ids.map(id => `<option value="${escapeHtml(id)}">${escapeHtml(id)}</option>`).join('');
+        return `<optgroup label="${escapeHtml(label)}">${opts}</optgroup>`;
+    };
+
+    let html = `<option value="">${escapeHtml(placeholder)}</option>`;
+    if (preferredSubject === 'math') {
+        html += buildGroup('Математика', mathIds);
+        html += buildGroup('Физика (другие курсы)', physIds);
+    } else if (preferredSubject === 'physics') {
+        html += buildGroup('Физика', physIds);
+        html += buildGroup('Математика (другие курсы)', mathIds);
+    } else {
+        html += buildGroup('Физика', physIds);
+        html += buildGroup('Математика', mathIds);
+    }
+
+    selectEl.innerHTML = html;
+
+    if (prevVal) {
+        if (state.coursesMeta[prevVal]) {
+            selectEl.value = prevVal;
+        } else if (preserveUnsavedOption) {
+            const tempOpt = document.createElement('option');
+            tempOpt.value = prevVal;
+            tempOpt.textContent = prevVal;
+            selectEl.appendChild(tempOpt);
+            selectEl.value = prevVal;
+        }
+    }
+}
+
 export async function fetchCoursesForSelects() {
     try {
         const coursesSnap = await getDocs(collection(db, 'courses'));
@@ -118,35 +161,19 @@ export async function fetchCoursesForSelects() {
         const prevChange = changeCourseSelect ? changeCourseSelect.value : '';
         const prevCourseId = courseIdSelect ? courseIdSelect.value : '';
 
-        const courseIds = [];
-        let optionsHtml = '<option value="">-- Выберите курс --</option>';
+        const nextMeta = {};
         coursesSnap.forEach(c => {
             if (c.id !== '_global_flashcards_') {
-                courseIds.push(c.id);
-                optionsHtml += `<option value="${escapeHtml(c.id)}">${escapeHtml(c.id)}</option>`;
+                const data = c.data();
+                nextMeta[c.id] = { subject: inferCourseSubject(c.id, data.subject) };
             }
         });
+        state.coursesMeta = nextMeta;
 
-        const applyOptions = (selectEl, prevVal, preserveUnsavedOption = false) => {
-            if (!selectEl) return;
-            selectEl.innerHTML = optionsHtml;
-            if (prevVal) {
-                if (courseIds.includes(prevVal)) {
-                    selectEl.value = prevVal;
-                } else if (preserveUnsavedOption) {
-                    const tempOpt = document.createElement('option');
-                    tempOpt.value = prevVal;
-                    tempOpt.textContent = prevVal;
-                    selectEl.appendChild(tempOpt);
-                    selectEl.value = prevVal;
-                }
-            }
-        };
-
-        applyOptions(physSelect, prevPhys);
-        applyOptions(mathSelect, prevMath);
-        applyOptions(changeCourseSelect, prevChange);
-        applyOptions(courseIdSelect, prevCourseId, true);
+        renderCourseSelectOptions(physSelect, 'physics', prevPhys, false, '-- Выберите курс Физики --');
+        renderCourseSelectOptions(mathSelect, 'math', prevMath, false, '-- Выберите курс Математики --');
+        renderCourseSelectOptions(changeCourseSelect, state.adminCurrentSubject, prevChange, false, '-- Выберите новый курс --');
+        renderCourseSelectOptions(courseIdSelect, null, prevCourseId, true, '-- Выберите курс --');
     } catch (e) {
         console.error(e);
     }
@@ -174,6 +201,11 @@ export async function loadCourseData(targetCourseId) {
 
         if (docSnap.exists()) {
             const data = docSnap.data();
+            const courseSubject = inferCourseSubject(courseId, data.subject);
+            document.getElementById('admin-course-subject').value = courseSubject;
+            state.adminCourseSubject = courseSubject;
+            applySubjectTheme(courseSubject);
+
             document.getElementById('admin-course-start').value = data.start_date || '';
             document.getElementById('admin-course-end').value = data.end_date || '';
             document.getElementById('admin-topic-title').value = data.topic_title || '';
@@ -211,6 +243,11 @@ export async function loadCourseData(targetCourseId) {
                 data.checkpoints_list.forEach(cp => createCourseCheckpointRow(cp.id, cp.title, cp.hw_url, cp.status));
             }
         } else {
+            const presetSubject = state.coursesMeta[courseId]?.subject || inferCourseSubject(courseId);
+            document.getElementById('admin-course-subject').value = presetSubject;
+            state.adminCourseSubject = presetSubject;
+            applySubjectTheme(presetSubject);
+
             courseForm.querySelectorAll('input:not(.theory-link-url, .hw-link-title, .hw-link-url, .ref-link-title, .ref-link-url, .test-title, .test-url, .test-limit, .test-questions, .cp-title, .cp-url)').forEach(input => { input.value = ''; });
             createTheoryLinkRow();
             createHwLinkRow();
@@ -267,7 +304,9 @@ export async function saveCurrentAdminCourse(explicitCourseId) {
         if (title) checkpointsList.push({ id, title, hw_url: url, status });
     });
 
+    const courseSubject = document.getElementById('admin-course-subject').value === 'math' ? 'math' : 'physics';
     const courseData = {
+        subject: courseSubject,
         start_date: document.getElementById('admin-course-start').value,
         end_date: document.getElementById('admin-course-end').value,
         topic_title: document.getElementById('admin-topic-title').value,
@@ -317,8 +356,16 @@ export function setupAdminCourses() {
     document.getElementById('admin-add-test-link').onclick = (e) => { e.preventDefault(); createTestLinkRow(); state.hasUnsavedAdminChanges = true; };
     document.getElementById('admin-add-course-checkpoint').onclick = (e) => { e.preventDefault(); createCourseCheckpointRow(); state.hasUnsavedAdminChanges = true; };
 
+    document.getElementById('admin-course-subject').addEventListener('change', (e) => {
+        const subject = e.target.value === 'math' ? 'math' : 'physics';
+        state.adminCourseSubject = subject;
+        applySubjectTheme(subject);
+        state.hasUnsavedAdminChanges = true;
+    });
+
     document.getElementById('admin-create-course-ui').onclick = () => {
         document.getElementById('new-course-id-input').value = '';
+        document.getElementById('new-course-subject-input').value = state.adminCourseSubject || 'physics';
         document.getElementById('course-create-error').textContent = '';
         document.getElementById('course-create-modal').classList.add('active');
         document.getElementById('new-course-id-input').focus();
@@ -326,6 +373,7 @@ export function setupAdminCourses() {
 
     document.getElementById('confirm-create-course').onclick = async () => {
         const newId = document.getElementById('new-course-id-input').value.trim();
+        const newSubject = document.getElementById('new-course-subject-input').value === 'math' ? 'math' : 'physics';
         const errEl = document.getElementById('course-create-error');
         const adminCourseSelect = document.getElementById('admin-course-id');
         const statusMsg = document.getElementById('admin-save-status');
@@ -354,6 +402,7 @@ export function setupAdminCourses() {
             await saveCurrentAdminCourse(state.activeAdminCourseId);
         }
 
+        state.coursesMeta[newId] = { subject: newSubject };
         const optionExists = Array.from(adminCourseSelect.options).some(opt => opt.value === newId);
         if (!optionExists) {
             const newOpt = document.createElement('option');

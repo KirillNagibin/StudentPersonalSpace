@@ -1,6 +1,6 @@
 import { db, doc, getDoc, setDoc } from '../firebase-config.js';
 import { state } from '../state.js';
-import { escapeHtml } from '../ui.js';
+import { escapeHtml, applySubjectTheme } from '../ui.js';
 
 let adminFcState = {};
 let activeFcTopic = null;
@@ -32,9 +32,14 @@ export function renderCourseFcCheckboxes(selectedStr = '*') {
     let html = `<label class="option-label" style="margin-bottom: 8px; background: rgba(255,255,255,0.05); padding: 8px; border-radius: 4px; display: flex; align-items: center;"><input type="checkbox" id="fc-check-all" value="*" ${isAll ? 'checked' : ''}><span style="font-weight: bold; margin-left: 8px;">Доступ ко всем темам (*)</span></label>`;
 
     Object.keys(adminFcState).forEach(key => {
-        const title = adminFcState[key].title;
+        const topic = adminFcState[key];
+        const title = topic.title;
+        const subj = topic.subject === 'math' ? 'math' : 'physics';
+        const subjTag = subj === 'math'
+            ? '<span class="tag green" style="padding: 2px 6px; font-size: 0.7rem; margin-left: 8px;">М</span>'
+            : '<span class="tag blue" style="padding: 2px 6px; font-size: 0.7rem; margin-left: 8px;">Ф</span>';
         const isChecked = isAll || selectedArr.includes(key.toLowerCase());
-        html += `<label class="option-label fc-topic-checkbox-label" style="margin-bottom: 4px; opacity: ${isAll ? '0.5' : '1'}; pointer-events: ${isAll ? 'none' : 'auto'}; display: flex; align-items: center;"><input type="checkbox" class="fc-topic-checkbox" value="${escapeHtml(key)}" ${isChecked ? 'checked' : ''} style="margin-right: 12px;">${escapeHtml(title)} <code style="margin-left: 8px; font-size: 0.8rem; color: var(--text-muted);">(${escapeHtml(key)})</code></label>`;
+        html += `<label class="option-label fc-topic-checkbox-label" style="margin-bottom: 4px; opacity: ${isAll ? '0.5' : '1'}; pointer-events: ${isAll ? 'none' : 'auto'}; display: flex; align-items: center;"><input type="checkbox" class="fc-topic-checkbox" value="${escapeHtml(key)}" ${isChecked ? 'checked' : ''} style="margin-right: 12px;">${escapeHtml(title)}${subjTag} <code style="margin-left: 8px; font-size: 0.8rem; color: var(--text-muted);">(${escapeHtml(key)})</code></label>`;
     });
 
     container.innerHTML = html;
@@ -78,18 +83,27 @@ export function setupAdminFlashcards() {
 
     function renderFcTopics() {
         topicsListEl.innerHTML = '';
-        const keys = Object.keys(adminFcState);
+        const filter = state.adminFcFilter || 'all';
+        const keys = Object.keys(adminFcState).filter(key => {
+            if (filter === 'all') return true;
+            const topicSubj = adminFcState[key].subject === 'math' ? 'math' : 'physics';
+            return topicSubj === filter;
+        });
         if (keys.length === 0) {
-            topicsListEl.innerHTML = '<div class="placeholder-text">Нет созданных тем</div>';
+            topicsListEl.innerHTML = '<div class="placeholder-text">Нет тем в этом разделе</div>';
             return;
         }
         keys.forEach(key => {
             const topic = adminFcState[key];
+            const topicSubj = topic.subject === 'math' ? 'math' : 'physics';
+            const badge = topicSubj === 'math'
+                ? '<span class="tag green" style="padding: 1px 6px; font-size: 0.7rem; margin-left: 6px;">Матем</span>'
+                : '<span class="tag blue" style="padding: 1px 6px; font-size: 0.7rem; margin-left: 6px;">Физика</span>';
             const div = document.createElement('div');
             div.style.cssText = `padding: 12px 16px; border-bottom: 1px solid var(--border); cursor: pointer; display: flex; justify-content: space-between; align-items: center; transition: background 0.2s; background: ${activeFcTopic === key ? 'var(--bg-hover)' : 'transparent'}; border-left: ${activeFcTopic === key ? '3px solid var(--accent)' : '3px solid transparent'}`;
             div.innerHTML = `
                 <div>
-                    <div style="font-weight: 500; color: var(--text-main);">${escapeHtml(topic.title)}</div>
+                    <div style="font-weight: 500; color: var(--text-main);">${escapeHtml(topic.title)}${badge}</div>
                     <div style="font-size: 0.8rem; color: var(--text-muted);">ID: ${escapeHtml(key)} | Карточек: ${topic.cards ? topic.cards.length : 0}</div>
                 </div>
                 <button class="btn-secondary del-topic-btn" data-key="${escapeHtml(key)}" style="padding: 4px; color: var(--error); border: none;" title="Удалить тему"><i data-lucide="trash-2" style="width: 16px;"></i></button>
@@ -185,9 +199,20 @@ export function setupAdminFlashcards() {
         });
     }
 
+    document.querySelectorAll('.fc-filter-btn').forEach(btn => {
+        btn.onclick = () => {
+            document.querySelectorAll('.fc-filter-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            state.adminFcFilter = btn.dataset.filter || 'all';
+            applySubjectTheme(state.adminFcFilter === 'math' ? 'math' : 'physics');
+            renderFcTopics();
+        };
+    });
+
     document.getElementById('admin-fc-add-topic').onclick = () => {
         document.getElementById('new-fc-topic-id').value = '';
         document.getElementById('new-fc-topic-title').value = '';
+        document.getElementById('new-fc-topic-subject').value = state.adminFcFilter === 'math' ? 'math' : 'physics';
         document.getElementById('fc-topic-error').textContent = '';
         document.getElementById('fc-topic-create-modal').classList.add('active');
         document.getElementById('new-fc-topic-id').focus();
@@ -196,6 +221,7 @@ export function setupAdminFlashcards() {
     document.getElementById('confirm-create-fc-topic').onclick = () => {
         const key = document.getElementById('new-fc-topic-id').value.trim();
         const title = document.getElementById('new-fc-topic-title').value.trim();
+        const subject = document.getElementById('new-fc-topic-subject').value === 'math' ? 'math' : 'physics';
         const err = document.getElementById('fc-topic-error');
 
         if (!key || !title) { err.textContent = 'Заполните оба поля'; return; }
@@ -203,7 +229,7 @@ export function setupAdminFlashcards() {
         if (!cleanKey) { err.textContent = 'Недопустимый ID. Только латинские буквы и цифры.'; return; }
         if (adminFcState[cleanKey]) { err.textContent = 'Тема с таким ID уже существует!'; return; }
 
-        adminFcState[cleanKey] = { title: title, cards: [] };
+        adminFcState[cleanKey] = { title: title, subject: subject, cards: [] };
         activeFcTopic = cleanKey;
         state.hasUnsavedAdminChanges = true;
         renderFcTopics();

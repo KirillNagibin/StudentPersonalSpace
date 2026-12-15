@@ -255,6 +255,7 @@ export function setupHomeworkUpload() {
                 const newPendingItem = {
                     id: 'phw_' + Date.now().toString(36) + Math.random().toString(36).substr(2, 5),
                     topic: topicName,
+                    subject: state.studentCurrentSubject,
                     file_urls: uploadedUrls,
                     timestamp: Date.now()
                 };
