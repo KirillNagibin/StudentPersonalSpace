@@ -1,17 +1,17 @@
-import { db, doc, getDoc, setDoc, updateDoc, deleteField, arrayRemove } from '../../firebase-config.js?v=20261215b';
-import { state } from '../../state.js?v=20261215b';
-import { buildSkillTreeUrl, hasTestScore, escapeHtml, setAdminSubjectUI } from '../../ui.js?v=20261215b';
-import { copyToClipboardWithFeedback, createLinkRow, createModalController } from '../../utils.js?v=20261215b';
-import { renderCourseSelectOptions } from '../courses.js?v=20261215b';
-import { getGlobalFlashcardsData, isAdminFlashcardsLoaded } from '../flashcards.js?v=20261215b';
+import { db, doc, getDoc, setDoc, updateDoc, deleteField, arrayRemove } from '../../firebase-config.js?v=20261216a';
+import { state } from '../../state.js?v=20261216a';
+import { buildSkillTreeUrl, hasTestScore, escapeHtml, setAdminSubjectUI } from '../../ui.js?v=20261216a';
+import { copyToClipboardWithFeedback, createLinkRow, createModalController, parsePreviewTarget } from '../../utils.js?v=20261216a';
+import { renderCourseSelectOptions } from '../courses.js?v=20261216a';
+import { getGlobalFlashcardsData, isAdminFlashcardsLoaded } from '../flashcards.js?v=20261216a';
 import {
     studentAdmin,
     getEffectiveTestsList,
     getEffectiveCheckpointsList,
     getEffectiveAllowedFc
-} from './store.js?v=20261215b';
-import { updateEditorStudentHeader, fetchStudentsForAdmin, setupRosterEvents } from './roster.js?v=20261215b';
-import { renderPendingHW, renderAdminArchiveLists, resetTopicForm, resetHwForm, setupArchiveEvents } from './archive.js?v=20261215b';
+} from './store.js?v=20261216a';
+import { updateEditorStudentHeader, fetchStudentsForAdmin, setupRosterEvents } from './roster.js?v=20261216a';
+import { renderPendingHW, renderAdminArchiveLists, resetTopicForm, resetHwForm, setupArchiveEvents } from './archive.js?v=20261216a';
 import {
     syncActiveCheckpointInputsToState,
     syncPersonalTestsFromDom,
@@ -20,22 +20,184 @@ import {
     renderStudentCheckpointsPanel,
     renderStudentFlashcardsPanel,
     setupOverridesEvents
-} from './overrides.js?v=20261215b';
+} from './overrides.js?v=20261216a';
 
 export function setupAdminStudents() {
     const persTheoryContainer = document.getElementById('admin-personal-theory-container');
     const persHwContainer = document.getElementById('admin-personal-hw-container');
     const persRefContainer = document.getElementById('admin-personal-ref-container');
 
-    const addPersonalRow = (container, titleCls, urlCls, titleVal = '', urlVal = '') => {
+    const sendTheoryToArchive = (title, url) => {
+        const persTopic = document.getElementById('admin-pers-topic')?.value.trim() || '';
+        const finalTitle = title || persTopic || studentAdmin.selectedCourseData?.topic_title || 'Конспект';
+        resetTopicForm();
+        document.getElementById('arch-t-title-input').value = finalTitle;
+        document.getElementById('arch-t-url-input').value = url || '';
+        studentAdmin.hooks.refreshArchiveLinkChips();
+        studentAdmin.modal.open('topics');
+        document.getElementById('arch-t-notes-input').focus();
+    };
+
+    const sendHwToArchive = (title, url) => {
+        const persTopic = document.getElementById('admin-pers-topic')?.value.trim() || '';
+        const baseTopic = persTopic || studentAdmin.selectedCourseData?.topic_title || '';
+        const finalTitle = title || (baseTopic ? `ДЗ: ${baseTopic}` : 'Домашнее задание');
+        resetHwForm();
+        document.getElementById('arch-h-title-input').value = finalTitle;
+        document.getElementById('arch-h-hwurl-input').value = url || '';
+        studentAdmin.hooks.refreshArchiveLinkChips();
+        studentAdmin.modal.open('hw');
+        document.getElementById('arch-h-feedback-input').focus();
+    };
+
+    const addPersonalRow = (container, titleCls, urlCls, titleVal = '', urlVal = '', extraAction = null) => {
         createLinkRow(container, {
             titleCls,
             urlCls,
             titleVal,
             urlVal,
+            extraAction,
             onRemove: () => { state.hasUnsavedAdminChanges = true; }
         });
     };
+
+    const theoryArchiveAction = {
+        label: 'В архив',
+        title: 'Отправить этот конспект в «Пройденные темы»',
+        icon: 'archive',
+        onClick: (_row, title, url) => sendTheoryToArchive(title, url)
+    };
+
+    const hwArchiveAction = {
+        label: 'В архив',
+        title: 'Отправить это задание в «Архив ДЗ»',
+        icon: 'archive',
+        onClick: (_row, title, url) => sendHwToArchive(title, url)
+    };
+
+    // Встроенный просмотрщик фото и файлов (Split-View справа в модалке)
+    const previewState = { urls: [], index: 0, labelPrefix: 'Файл' };
+    const workspaceEl = document.getElementById('student-modal-workspace');
+    const previewTitleEl = document.getElementById('preview-pane-title');
+    const previewBodyEl = document.getElementById('preview-pane-body');
+    const previewFooterEl = document.getElementById('preview-pane-footer');
+    const previewPrevBtn = document.getElementById('preview-prev-btn');
+    const previewNextBtn = document.getElementById('preview-next-btn');
+    const previewOpenTabBtn = document.getElementById('preview-open-tab-btn');
+    const previewCloseBtn = document.getElementById('preview-close-btn');
+
+    function renderPreviewSlide() {
+        const total = previewState.urls.length;
+        if (!workspaceEl || total === 0) {
+            closePreview();
+            return;
+        }
+        const idx = Math.max(0, Math.min(previewState.index, total - 1));
+        previewState.index = idx;
+        const target = parsePreviewTarget(previewState.urls[idx]);
+        if (!target) {
+            closePreview();
+            return;
+        }
+
+        if (previewTitleEl) {
+            previewTitleEl.textContent = total > 1
+                ? `${previewState.labelPrefix} ${idx + 1} из ${total}`
+                : previewState.labelPrefix;
+        }
+        if (previewPrevBtn) previewPrevBtn.disabled = idx <= 0;
+        if (previewNextBtn) previewNextBtn.disabled = idx >= total - 1;
+        if (previewOpenTabBtn) previewOpenTabBtn.href = target.originalUrl;
+
+        if (previewBodyEl) {
+            previewBodyEl.innerHTML = '';
+            if (target.kind === 'image') {
+                const img = document.createElement('img');
+                img.className = 'preview-zoom-img';
+                img.src = target.src;
+                img.alt = previewTitleEl ? previewTitleEl.textContent : 'Предпросмотр';
+                img.title = 'Нажмите для увеличения / уменьшения';
+                img.onclick = () => img.classList.toggle('zoomed');
+                previewBodyEl.appendChild(img);
+            } else {
+                const frame = document.createElement('iframe');
+                frame.src = target.src;
+                frame.setAttribute('allow', 'autoplay');
+                previewBodyEl.appendChild(frame);
+            }
+        }
+
+        if (previewFooterEl) {
+            previewFooterEl.innerHTML = '';
+            if (total > 1) {
+                previewFooterEl.classList.add('visible');
+                previewState.urls.forEach((_, i) => {
+                    const pill = document.createElement('button');
+                    pill.type = 'button';
+                    pill.className = `preview-page-pill${i === idx ? ' active' : ''}`;
+                    pill.textContent = `${previewState.labelPrefix} ${i + 1}`;
+                    pill.onclick = () => {
+                        previewState.index = i;
+                        renderPreviewSlide();
+                    };
+                    previewFooterEl.appendChild(pill);
+                });
+            } else {
+                previewFooterEl.classList.remove('visible');
+            }
+        }
+    }
+
+    function openPreview(urls, startIdx = 0, labelPrefix = 'Файл') {
+        const cleanUrls = (Array.isArray(urls) ? urls : [urls]).filter(Boolean);
+        if (cleanUrls.length === 0 || !workspaceEl) return;
+        previewState.urls = cleanUrls;
+        previewState.index = startIdx;
+        previewState.labelPrefix = labelPrefix || 'Файл';
+        workspaceEl.classList.add('preview-open');
+        renderPreviewSlide();
+        if (window.lucide) window.lucide.createIcons({ root: document.getElementById('student-preview-pane') });
+    }
+
+    function closePreview() {
+        if (workspaceEl) workspaceEl.classList.remove('preview-open');
+        if (previewBodyEl) previewBodyEl.innerHTML = '';
+        previewState.urls = [];
+        previewState.index = 0;
+    }
+
+    if (previewPrevBtn) {
+        previewPrevBtn.onclick = () => {
+            if (previewState.index > 0) {
+                previewState.index -= 1;
+                renderPreviewSlide();
+            }
+        };
+    }
+    if (previewNextBtn) {
+        previewNextBtn.onclick = () => {
+            if (previewState.index < previewState.urls.length - 1) {
+                previewState.index += 1;
+                renderPreviewSlide();
+            }
+        };
+    }
+    if (previewCloseBtn) previewCloseBtn.onclick = closePreview;
+
+    document.addEventListener('keydown', (e) => {
+        if (!workspaceEl || !workspaceEl.classList.contains('preview-open')) return;
+        const tag = (document.activeElement?.tagName || '').toUpperCase();
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+        if (e.key === 'ArrowLeft' && previewState.index > 0) {
+            e.preventDefault();
+            previewState.index -= 1;
+            renderPreviewSlide();
+        } else if (e.key === 'ArrowRight' && previewState.index < previewState.urls.length - 1) {
+            e.preventDefault();
+            previewState.index += 1;
+            renderPreviewSlide();
+        }
+    });
 
     function ensureSkillTreeLoaded() {
         const iframe = document.getElementById('admin-skilltree-frame');
@@ -353,8 +515,8 @@ export function setupAdminStudents() {
         persTheoryContainer.innerHTML = '';
         persHwContainer.innerHTML = '';
         persRefContainer.innerHTML = '';
-        (progressData.personal_theory_links || []).forEach(l => addPersonalRow(persTheoryContainer, 'pers-theory-title', 'pers-theory-url', l.title, l.url));
-        (progressData.personal_hw_links || []).forEach(l => addPersonalRow(persHwContainer, 'pers-hw-title', 'pers-hw-url', l.title, l.url));
+        (progressData.personal_theory_links || []).forEach(l => addPersonalRow(persTheoryContainer, 'pers-theory-title', 'pers-theory-url', l.title, l.url, theoryArchiveAction));
+        (progressData.personal_hw_links || []).forEach(l => addPersonalRow(persHwContainer, 'pers-hw-title', 'pers-hw-url', l.title, l.url, hwArchiveAction));
         (progressData.personal_reference_links || []).forEach(l => addPersonalRow(persRefContainer, 'pers-ref-title', 'pers-ref-url', l.title, l.url));
 
         renderStudentCheckpointsPanel();
@@ -394,9 +556,13 @@ export function setupAdminStudents() {
                 subjPill.className = `tag ${isMath ? 'green' : 'blue'}`;
                 subjPill.style.cssText = 'font-size: 0.72rem; padding: 3px 9px;';
             }
-            if (panelName === 'skilltree') ensureSkillTreeLoaded();
+            if (panelName === 'skilltree') {
+                closePreview();
+                ensureSkillTreeLoaded();
+            }
         },
         onClose: () => {
+            closePreview();
             syncActiveCheckpointInputsToState();
             syncPersonalTestsFromDom();
             syncPersonalCheckpointsFromDom();
@@ -410,6 +576,8 @@ export function setupAdminStudents() {
     studentAdmin.hooks.closeStudentPanel = () => studentAdmin.modal.close();
     studentAdmin.hooks.fetchStudentsForAdmin = fetchStudentsForAdmin;
     studentAdmin.hooks.renderAdminStudentEditor = renderAdminStudentEditor;
+    studentAdmin.hooks.openPreview = openPreview;
+    studentAdmin.hooks.closePreview = closePreview;
 
     document.getElementById('btn-copy-skilltree').onclick = () => {
         copyToClipboardWithFeedback(
@@ -511,8 +679,8 @@ export function setupAdminStudents() {
         }
     };
 
-    document.getElementById('admin-add-personal-theory').onclick = (e) => { e.preventDefault(); addPersonalRow(persTheoryContainer, 'pers-theory-title', 'pers-theory-url'); state.hasUnsavedAdminChanges = true; };
-    document.getElementById('admin-add-personal-hw').onclick = (e) => { e.preventDefault(); addPersonalRow(persHwContainer, 'pers-hw-title', 'pers-hw-url'); state.hasUnsavedAdminChanges = true; };
+    document.getElementById('admin-add-personal-theory').onclick = (e) => { e.preventDefault(); addPersonalRow(persTheoryContainer, 'pers-theory-title', 'pers-theory-url', '', '', theoryArchiveAction); state.hasUnsavedAdminChanges = true; };
+    document.getElementById('admin-add-personal-hw').onclick = (e) => { e.preventDefault(); addPersonalRow(persHwContainer, 'pers-hw-title', 'pers-hw-url', '', '', hwArchiveAction); state.hasUnsavedAdminChanges = true; };
     document.getElementById('admin-add-personal-ref').onclick = (e) => { e.preventDefault(); addPersonalRow(persRefContainer, 'pers-ref-title', 'pers-ref-url'); state.hasUnsavedAdminChanges = true; };
 
     document.getElementById('admin-save-progress').onclick = async () => {

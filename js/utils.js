@@ -1,4 +1,4 @@
-import { escapeHtml } from './ui.js?v=20261215b';
+import { escapeHtml } from './ui.js?v=20261216a';
 
 export function getInitials(name, fallback = 'УЧ') {
     const clean = (name || '').trim();
@@ -103,22 +103,149 @@ export function createLinkRow(container, {
     urlPlaceholder = 'URL',
     titleVal = '',
     urlVal = '',
-    onRemove = null
+    onRemove = null,
+    extraAction = null
 }) {
     const row = document.createElement('div');
     row.className = rowClass;
+    row.style.alignItems = 'center';
+    const extraBtnHtml = extraAction
+        ? `<button type="button" class="btn-secondary extra-link-btn" style="padding: 10px 12px; font-size: 0.82rem; white-space: nowrap; border-color: var(--accent); color: var(--accent);" title="${escapeHtml(extraAction.title || extraAction.label)}">${extraAction.icon ? `<i data-lucide="${escapeHtml(extraAction.icon)}" style="width: 14px; height: 14px;"></i> ` : ''}${escapeHtml(extraAction.label)}</button>`
+        : '';
     row.innerHTML = `<div class="form-group" style="margin-bottom: 0;"><input type="text" class="form-input ${titleCls}" placeholder="${escapeHtml(titlePlaceholder)}"></div>
                      <div class="form-group" style="margin-bottom: 0;"><input type="text" class="form-input ${urlCls}" placeholder="${escapeHtml(urlPlaceholder)}"></div>
-                     <button type="button" class="btn-secondary remove-link-btn" style="padding: 12px; color: var(--error); border-color: #333;" title="удалить">✕</button>`;
-    row.querySelector('.' + titleCls).value = titleVal || '';
-    row.querySelector('.' + urlCls).value = urlVal || '';
+                     <div style="display: flex; gap: 6px; align-items: center; flex-shrink: 0;">
+                         <button type="button" class="btn-secondary open-link-btn" style="padding: 10px 11px; color: var(--accent);" title="Открыть ссылку в новой вкладке"><i data-lucide="external-link" style="width: 15px; height: 15px;"></i></button>
+                         ${extraBtnHtml}
+                         <button type="button" class="btn-secondary remove-link-btn" style="padding: 10px 12px; color: var(--error); border-color: #333;" title="удалить">✕</button>
+                     </div>`;
+    const titleInput = row.querySelector('.' + titleCls);
+    const urlInput = row.querySelector('.' + urlCls);
+    titleInput.value = titleVal || '';
+    urlInput.value = urlVal || '';
+
+    const openBtn = row.querySelector('.open-link-btn');
+    const syncOpenBtn = () => {
+        const hasUrl = Boolean(urlInput.value.trim());
+        openBtn.disabled = !hasUrl;
+        openBtn.style.opacity = hasUrl ? '1' : '0.35';
+    };
+    syncOpenBtn();
+    urlInput.addEventListener('input', syncOpenBtn);
+    openBtn.onclick = (e) => {
+        e.preventDefault();
+        const raw = urlInput.value.trim();
+        if (!raw || /^(javascript|data|vbscript):/i.test(raw)) return;
+        window.open(raw, '_blank', 'noopener,noreferrer');
+    };
+
+    if (extraAction) {
+        const extraBtn = row.querySelector('.extra-link-btn');
+        if (extraBtn) {
+            extraBtn.onclick = (e) => {
+                e.preventDefault();
+                extraAction.onClick(row, titleInput.value.trim(), urlInput.value.trim());
+            };
+        }
+    }
+
     row.querySelector('.remove-link-btn').onclick = (e) => {
         e.preventDefault();
         row.remove();
         if (onRemove) onRemove();
     };
     container.appendChild(row);
+    if (window.lucide) window.lucide.createIcons({ root: row });
     return row;
+}
+
+export function parsePreviewTarget(rawUrl) {
+    const url = (rawUrl || '').trim();
+    if (!url || /^(javascript|data|vbscript):/i.test(url)) return null;
+
+    const driveMatch = url.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/i)
+        || url.match(/drive\.google\.com\/(?:open|uc)\?[^#]*\bid=([a-zA-Z0-9_-]+)/i);
+    if (driveMatch) {
+        return { kind: 'iframe', src: `https://drive.google.com/file/d/${driveMatch[1]}/preview`, originalUrl: url };
+    }
+
+    const gdocMatch = url.match(/docs\.google\.com\/(document|spreadsheets|presentation)\/d\/([a-zA-Z0-9_-]+)/i);
+    if (gdocMatch) {
+        return { kind: 'iframe', src: `https://docs.google.com/${gdocMatch[1]}/d/${gdocMatch[2]}/preview`, originalUrl: url };
+    }
+
+    if (/\.(jpe?g|png|webp|gif|bmp|svg)(\?.*)?$/i.test(url)) {
+        return { kind: 'image', src: url, originalUrl: url };
+    }
+
+    return { kind: 'iframe', src: url, originalUrl: url };
+}
+
+export function renderLiveLinkChips(container, urlStr, { labelPrefix = 'Ссылка', onPreview = null, showOpenAll = true } = {}) {
+    if (!container) return;
+    const urls = (urlStr || '')
+        .split(/\s+/)
+        .map(s => s.trim())
+        .filter(u => u && !/^(javascript|data|vbscript):/i.test(u));
+
+    container.innerHTML = '';
+    if (urls.length === 0) {
+        container.style.display = 'none';
+        return;
+    }
+
+    container.style.display = 'flex';
+    urls.forEach((u, idx) => {
+        const label = urls.length > 1 ? `${labelPrefix} ${idx + 1}` : labelPrefix;
+        const chip = document.createElement('span');
+        chip.className = 'link-chip';
+
+        if (onPreview) {
+            const previewBtn = document.createElement('button');
+            previewBtn.type = 'button';
+            previewBtn.className = 'link-chip-main';
+            previewBtn.title = `Открыть предпросмотр: ${u}`;
+            previewBtn.innerHTML = `<i data-lucide="eye" style="width: 13px; height: 13px;"></i><span>${escapeHtml(label)}</span>`;
+            previewBtn.onclick = (e) => {
+                e.preventDefault();
+                onPreview(urls, idx, labelPrefix);
+            };
+            chip.appendChild(previewBtn);
+
+            const extLink = document.createElement('a');
+            extLink.className = 'link-chip-ext';
+            extLink.href = u;
+            extLink.target = '_blank';
+            extLink.rel = 'noopener noreferrer';
+            extLink.title = 'Открыть в новой вкладке';
+            extLink.innerHTML = '<i data-lucide="external-link" style="width: 12px; height: 12px;"></i>';
+            chip.appendChild(extLink);
+        } else {
+            const extMain = document.createElement('a');
+            extMain.className = 'link-chip-main';
+            extMain.href = u;
+            extMain.target = '_blank';
+            extMain.rel = 'noopener noreferrer';
+            extMain.innerHTML = `<span>${escapeHtml(label)}</span><i data-lucide="external-link" style="width: 12px; height: 12px;"></i>`;
+            chip.appendChild(extMain);
+        }
+
+        container.appendChild(chip);
+    });
+
+    if (showOpenAll && urls.length > 1) {
+        const openAllBtn = document.createElement('button');
+        openAllBtn.type = 'button';
+        openAllBtn.className = 'link-chip-openall';
+        openAllBtn.textContent = `Открыть все (${urls.length}) ↗`;
+        openAllBtn.onclick = (e) => {
+            e.preventDefault();
+            urls.forEach(u => window.open(u, '_blank', 'noopener,noreferrer'));
+        };
+        container.appendChild(openAllBtn);
+    }
+
+    if (window.lucide) window.lucide.createIcons({ root: container });
 }
 
 export function createModalController({

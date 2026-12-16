@@ -6,15 +6,15 @@ import {
     signOut,
     doc,
     getDoc
-} from './firebase-config.js?v=20261215b';
-import { state } from './state.js?v=20261215b';
-import { setupGlobalUI, setStudentSubjectUI, applySubjectTheme } from './ui.js?v=20261215b';
-import { getInitials } from './utils.js?v=20261215b';
-import { setupHomeworkUpload } from './homework-upload.js?v=20261215b';
-import { setupStudentLogic, loadStudentSubjectData } from './student.js?v=20261215b';
-import { setupAdminFlashcards } from './admin/flashcards.js?v=20261215b';
-import { setupAdminCourses } from './admin/courses.js?v=20261215b';
-import { setupAdminStudents } from './admin/students/index.js?v=20261215b';
+} from './firebase-config.js?v=20261216a';
+import { state } from './state.js?v=20261216a';
+import { setupGlobalUI, setStudentSubjectUI, applySubjectTheme } from './ui.js?v=20261216a';
+import { getInitials } from './utils.js?v=20261216a';
+import { setupHomeworkUpload } from './homework-upload.js?v=20261216a';
+import { setupStudentLogic, loadStudentSubjectData } from './student.js?v=20261216a';
+import { setupAdminFlashcards } from './admin/flashcards.js?v=20261216a';
+import { setupAdminCourses } from './admin/courses.js?v=20261216a';
+import { setupAdminStudents } from './admin/students/index.js?v=20261216a';
 
 if (window.lucide) window.lucide.createIcons();
 

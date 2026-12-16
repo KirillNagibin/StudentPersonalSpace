@@ -1,8 +1,27 @@
-import { db, doc, updateDoc, arrayRemove } from '../../firebase-config.js?v=20261215b';
-import { state } from '../../state.js?v=20261215b';
-import { escapeHtml } from '../../ui.js?v=20261215b';
-import { formatLinksHtml, bindTwoStepConfirm } from '../../utils.js?v=20261215b';
-import { studentAdmin } from './store.js?v=20261215b';
+import { db, doc, updateDoc, arrayRemove } from '../../firebase-config.js?v=20261216a';
+import { state } from '../../state.js?v=20261216a';
+import { escapeHtml } from '../../ui.js?v=20261216a';
+import { formatLinksHtml, bindTwoStepConfirm, renderLiveLinkChips } from '../../utils.js?v=20261216a';
+import { studentAdmin } from './store.js?v=20261216a';
+
+export function refreshArchiveLinkChips() {
+    const onPreview = (urls, idx, labelPrefix) => studentAdmin.hooks.openPreview(urls, idx, labelPrefix);
+    renderLiveLinkChips(
+        document.getElementById('arch-t-url-chips'),
+        document.getElementById('arch-t-url-input')?.value || '',
+        { labelPrefix: 'Материал', onPreview }
+    );
+    renderLiveLinkChips(
+        document.getElementById('arch-h-hwurl-chips'),
+        document.getElementById('arch-h-hwurl-input')?.value || '',
+        { labelPrefix: 'Задание', onPreview }
+    );
+    renderLiveLinkChips(
+        document.getElementById('arch-h-solurl-chips'),
+        document.getElementById('arch-h-solurl-input')?.value || '',
+        { labelPrefix: 'Решение', onPreview }
+    );
+}
 
 export function collectActiveUrls(personalContainer, urlCls, courseLinks) {
     const seen = new Set();
@@ -26,6 +45,7 @@ export function resetTopicForm() {
     document.getElementById('arch-t-title-input').value = '';
     document.getElementById('arch-t-url-input').value = '';
     document.getElementById('arch-t-notes-input').value = '';
+    refreshArchiveLinkChips();
 }
 
 export function resetHwForm() {
@@ -37,6 +57,7 @@ export function resetHwForm() {
     document.getElementById('arch-h-hwurl-input').value = '';
     document.getElementById('arch-h-solurl-input').value = '';
     document.getElementById('arch-h-feedback-input').value = '';
+    refreshArchiveLinkChips();
 }
 
 export function updatePendingTabBadges(hwArray) {
@@ -163,8 +184,12 @@ export function renderPendingHW(hwArray) {
             document.getElementById('arch-h-hwurl-input').value = collectActiveUrls(persHwContainer, 'pers-hw-url', studentAdmin.selectedCourseData?.hw_links).join(' ');
             document.getElementById('arch-h-solurl-input').value = (item.file_urls || []).join('\n');
             document.getElementById('arch-h-feedback-input').value = '';
+            refreshArchiveLinkChips();
 
             studentAdmin.hooks.openStudentPanel('hw');
+            if (Array.isArray(item.file_urls) && item.file_urls.length > 0) {
+                studentAdmin.hooks.openPreview(item.file_urls, 0, 'Решение');
+            }
             document.getElementById('arch-h-feedback-input').focus();
             state.hasUnsavedAdminChanges = true;
         };
@@ -240,6 +265,7 @@ export function renderAdminArchiveLists() {
                 studentAdmin.archiveEdit.topic = idx;
                 document.getElementById('btn-add-arch-topic').innerText = 'Сохранить';
                 document.getElementById('btn-cancel-arch-topic').style.display = 'inline-flex';
+                refreshArchiveLinkChips();
                 renderAdminArchiveLists();
                 document.getElementById('arch-t-title-input').focus();
             };
@@ -319,6 +345,7 @@ export function renderAdminArchiveLists() {
                 studentAdmin.archiveEdit.pendingHw = null;
                 document.getElementById('btn-add-arch-hw').innerText = 'Сохранить';
                 document.getElementById('btn-cancel-arch-hw').style.display = 'inline-flex';
+                refreshArchiveLinkChips();
                 renderAdminArchiveLists();
                 document.getElementById('arch-h-title-input').focus();
             };
@@ -327,6 +354,13 @@ export function renderAdminArchiveLists() {
 }
 
 export function setupArchiveEvents(persTheoryContainer, persHwContainer) {
+    studentAdmin.hooks.refreshArchiveLinkChips = refreshArchiveLinkChips;
+
+    ['arch-t-url-input', 'arch-h-hwurl-input', 'arch-h-solurl-input'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.addEventListener('input', refreshArchiveLinkChips);
+    });
+
     document.getElementById('btn-add-arch-hw').onclick = (e) => {
         e.preventDefault();
         const title = document.getElementById('arch-h-title-input').value.trim();
@@ -370,6 +404,7 @@ export function setupArchiveEvents(persTheoryContainer, persHwContainer) {
         }
 
         resetHwForm();
+        studentAdmin.hooks.closePreview();
         state.hasUnsavedAdminChanges = true;
         renderAdminArchiveLists();
         studentAdmin.hooks.updateCockpitSummaries();
@@ -378,6 +413,7 @@ export function setupArchiveEvents(persTheoryContainer, persHwContainer) {
     document.getElementById('btn-cancel-arch-hw').onclick = (e) => {
         e.preventDefault();
         resetHwForm();
+        studentAdmin.hooks.closePreview();
         renderAdminArchiveLists();
     };
 
@@ -423,6 +459,7 @@ export function setupArchiveEvents(persTheoryContainer, persHwContainer) {
         const urls = collectActiveUrls(persTheoryContainer, 'pers-theory-url', studentAdmin.selectedCourseData?.theory_links);
         document.getElementById('arch-t-title-input').value = title;
         document.getElementById('arch-t-url-input').value = urls.join(' ');
+        refreshArchiveLinkChips();
         document.getElementById('arch-t-notes-input').focus();
     };
 
@@ -434,6 +471,7 @@ export function setupArchiveEvents(persTheoryContainer, persHwContainer) {
         const urls = collectActiveUrls(persHwContainer, 'pers-hw-url', studentAdmin.selectedCourseData?.hw_links);
         document.getElementById('arch-h-title-input').value = title;
         document.getElementById('arch-h-hwurl-input').value = urls.join(' ');
+        refreshArchiveLinkChips();
         document.getElementById('arch-h-feedback-input').focus();
     };
 }

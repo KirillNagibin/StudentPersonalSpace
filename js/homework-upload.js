@@ -1,5 +1,5 @@
-import { auth, db, doc, setDoc, arrayUnion, GAS_WEB_APP_URL } from './firebase-config.js?v=20261215b';
-import { state } from './state.js?v=20261215b';
+import { auth, db, doc, setDoc, arrayUnion, GAS_WEB_APP_URL } from './firebase-config.js?v=20261216a';
+import { state } from './state.js?v=20261216a';
 
 const MAX_TOPIC_LEN = 300;
 const MAX_FILES_PER_SUBMISSION = 20;

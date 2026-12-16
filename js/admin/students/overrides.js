@@ -1,14 +1,14 @@
-import { db, doc, setDoc, deleteField } from '../../firebase-config.js?v=20261215b';
-import { state } from '../../state.js?v=20261215b';
-import { hasTestScore, escapeHtml } from '../../ui.js?v=20261215b';
-import { formatLinksHtml, bindTwoStepConfirm } from '../../utils.js?v=20261215b';
-import { getGlobalFlashcardsData, isAdminFlashcardsLoaded, onFlashcardsLoaded } from '../flashcards.js?v=20261215b';
+import { db, doc, setDoc, deleteField } from '../../firebase-config.js?v=20261216a';
+import { state } from '../../state.js?v=20261216a';
+import { hasTestScore, escapeHtml } from '../../ui.js?v=20261216a';
+import { formatLinksHtml, bindTwoStepConfirm, renderLiveLinkChips } from '../../utils.js?v=20261216a';
+import { getGlobalFlashcardsData, isAdminFlashcardsLoaded, onFlashcardsLoaded } from '../flashcards.js?v=20261216a';
 import {
     studentAdmin,
     getEffectiveTestsList,
     getEffectiveCheckpointsList,
     getEffectiveAllowedFc
-} from './store.js?v=20261215b';
+} from './store.js?v=20261216a';
 
 export function syncActiveCheckpointInputsToState() {
     document.querySelectorAll('.cp-result-row').forEach(row => {
@@ -135,6 +135,7 @@ export function renderStudentTestsPanel() {
                         <span style="font-size: 0.88rem; font-weight: 600; color: ${hasScore ? 'var(--accent)' : 'var(--text-muted)'}; white-space: nowrap;">Балл: ${escapeHtml(displayScore)}</span>
                         ${resetBtnHtml}
                     </div>
+                    <button type="button" class="btn-secondary st-open-test-btn" style="padding: 10px 11px; color: var(--accent);" title="Открыть тест в новой вкладке"><i data-lucide="external-link" style="width: 15px; height: 15px;"></i></button>
                     <button type="button" class="btn-secondary st-del-test-btn" style="padding: 10px 12px; color: var(--error); border-color: var(--border);" title="Удалить тест">✕</button>
                 </div>
             `;
@@ -142,8 +143,23 @@ export function renderStudentTestsPanel() {
             row.querySelector('.st-test-title').value = test.title || '';
             row.querySelector('.st-test-limit').value = test.limit || test.details || '';
             row.querySelector('.st-test-questions').value = test.questions || '';
-            row.querySelector('.st-test-url').value = test.url || '';
+            const testUrlInput = row.querySelector('.st-test-url');
+            testUrlInput.value = test.url || '';
             row.querySelector('.st-test-status').value = test.status || 'active';
+
+            const openTestBtn = row.querySelector('.st-open-test-btn');
+            const syncOpenTestBtn = () => {
+                const hasUrl = Boolean(testUrlInput.value.trim());
+                openTestBtn.disabled = !hasUrl;
+                openTestBtn.style.opacity = hasUrl ? '1' : '0.35';
+            };
+            syncOpenTestBtn();
+            testUrlInput.addEventListener('input', syncOpenTestBtn);
+            openTestBtn.onclick = (e) => {
+                e.preventDefault();
+                const raw = testUrlInput.value.trim();
+                if (raw && !/^(javascript|data|vbscript):/i.test(raw)) window.open(raw, '_blank', 'noopener,noreferrer');
+            };
 
             row.querySelector('.st-del-test-btn').onclick = (e) => {
                 e.preventDefault();
@@ -165,6 +181,7 @@ export function renderStudentTestsPanel() {
 
             container.appendChild(row);
         });
+        if (window.lucide) window.lucide.createIcons({ root: container });
     } else {
         if (list.length === 0) {
             container.innerHTML = '<span style="color: var(--text-muted);">В курсе ученика нет тестов.</span>';
@@ -236,12 +253,28 @@ export function renderStudentCheckpointsPanel() {
                             <option value="green">Завершено</option>
                         </select>
                     </div>
+                    <button type="button" class="btn-secondary st-open-cp-btn" style="padding: 10px 11px; color: var(--accent);" title="Открыть задание среза"><i data-lucide="external-link" style="width: 15px; height: 15px;"></i></button>
                     <button type="button" class="btn-secondary st-del-cp-btn" style="padding: 10px 12px; color: var(--error); border-color: var(--border);" title="Удалить срез">✕</button>
                 `;
                 row.querySelector('.st-cp-id').value = cp.id;
                 row.querySelector('.st-cp-title').value = cp.title || '';
-                row.querySelector('.st-cp-url').value = cp.hw_url || '';
+                const cpUrlInput = row.querySelector('.st-cp-url');
+                cpUrlInput.value = cp.hw_url || '';
                 row.querySelector('.st-cp-status').value = cp.status || 'gray';
+
+                const openCpBtn = row.querySelector('.st-open-cp-btn');
+                const syncOpenCpBtn = () => {
+                    const hasUrl = Boolean(cpUrlInput.value.trim());
+                    openCpBtn.disabled = !hasUrl;
+                    openCpBtn.style.opacity = hasUrl ? '1' : '0.35';
+                };
+                syncOpenCpBtn();
+                cpUrlInput.addEventListener('input', syncOpenCpBtn);
+                openCpBtn.onclick = (e) => {
+                    e.preventDefault();
+                    const raw = cpUrlInput.value.trim();
+                    if (raw && !/^(javascript|data|vbscript):/i.test(raw)) window.open(raw, '_blank', 'noopener,noreferrer');
+                };
 
                 row.querySelector('.st-del-cp-btn').onclick = (e) => {
                     e.preventDefault();
@@ -263,10 +296,12 @@ export function renderStudentCheckpointsPanel() {
                 });
                 persContainer.appendChild(row);
             });
+            if (window.lucide) window.lucide.createIcons({ root: persContainer });
         }
     }
 
     const effectiveCps = getEffectiveCheckpointsList();
+    const onPreview = (urls, idx, labelPrefix) => studentAdmin.hooks.openPreview(urls, idx, labelPrefix);
     activeContainer.innerHTML = '';
     if (effectiveCps.length > 0) {
         let hasActive = false;
@@ -281,7 +316,11 @@ export function renderStudentCheckpointsPanel() {
                 <input type="hidden" class="cp-id">
                 <div style="flex: 2; display: flex; flex-direction: column; gap: 8px;">
                     <div class="cp-row-title" style="color: var(--text-main); font-weight: 500; font-size: 1rem;"></div>
-                    <textarea class="form-input cp-solurl" placeholder="URL решения (через Enter)" rows="2" style="resize: vertical;"></textarea>
+                    <div class="link-chips-bar cp-task-chips" style="margin-top: 0;"></div>
+                    <div>
+                        <textarea class="form-input cp-solurl" placeholder="URL решения (через Enter)" rows="2" style="resize: vertical;"></textarea>
+                        <div class="link-chips-bar cp-solurl-chips"></div>
+                    </div>
                 </div>
                 <div style="flex: 3; display: flex; flex-direction: column;">
                     <textarea class="form-input cp-feedback" placeholder="Обратная связь" rows="3" style="resize: vertical;"></textarea>
@@ -291,7 +330,17 @@ export function renderStudentCheckpointsPanel() {
             const titleEl = row.querySelector('.cp-row-title');
             titleEl.textContent = cp.title || '(Без названия)';
             titleEl.insertAdjacentHTML('beforeend', ' <span class="tag yellow" style="font-size: 0.7rem; margin-left: 8px;">Активно</span>');
-            row.querySelector('.cp-solurl').value = res.student_hw_url || '';
+
+            const taskChipsEl = row.querySelector('.cp-task-chips');
+            renderLiveLinkChips(taskChipsEl, cp.hw_url || '', { labelPrefix: 'Задание', onPreview, showOpenAll: false });
+
+            const solInput = row.querySelector('.cp-solurl');
+            const solChipsEl = row.querySelector('.cp-solurl-chips');
+            solInput.value = res.student_hw_url || '';
+            const updateSolChips = () => renderLiveLinkChips(solChipsEl, solInput.value, { labelPrefix: 'Решение', onPreview });
+            updateSolChips();
+            solInput.addEventListener('input', updateSolChips);
+
             row.querySelector('.cp-feedback').value = res.feedback || '';
             activeContainer.appendChild(row);
         });

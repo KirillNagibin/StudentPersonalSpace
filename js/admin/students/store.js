@@ -37,7 +37,10 @@ export const studentAdmin = {
         openStudentPanel: () => {},
         closeStudentPanel: () => {},
         fetchStudentsForAdmin: async () => {},
-        renderAdminStudentEditor: async () => {}
+        renderAdminStudentEditor: async () => {},
+        openPreview: () => {},
+        closePreview: () => {},
+        refreshArchiveLinkChips: () => {}
     }
 };
 

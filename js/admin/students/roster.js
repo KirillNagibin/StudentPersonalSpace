@@ -9,11 +9,11 @@ import {
     collection,
     getDocs,
     query
-} from '../../firebase-config.js?v=20261215b';
-import { state } from '../../state.js?v=20261215b';
-import { escapeHtml, setAdminSubjectUI } from '../../ui.js?v=20261215b';
-import { getInitials } from '../../utils.js?v=20261215b';
-import { studentAdmin, getStudentSubjectMeta } from './store.js?v=20261215b';
+} from '../../firebase-config.js?v=20261216a';
+import { state } from '../../state.js?v=20261216a';
+import { escapeHtml, setAdminSubjectUI } from '../../ui.js?v=20261216a';
+import { getInitials } from '../../utils.js?v=20261216a';
+import { studentAdmin, getStudentSubjectMeta } from './store.js?v=20261216a';
 
 export function updateEditorStudentHeader() {
     const data = state.adminRawUserData || {};

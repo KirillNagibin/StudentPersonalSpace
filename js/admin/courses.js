@@ -1,8 +1,8 @@
-import { db, doc, getDoc, setDoc, collection, getDocs } from '../firebase-config.js?v=20261215b';
-import { state } from '../state.js?v=20261215b';
-import { escapeHtml, inferCourseSubject, applySubjectTheme } from '../ui.js?v=20261215b';
-import { createLinkRow, createModalController } from '../utils.js?v=20261215b';
-import { renderCourseFcCheckboxes, isAdminFlashcardsLoaded } from './flashcards.js?v=20261215b';
+import { db, doc, getDoc, setDoc, collection, getDocs } from '../firebase-config.js?v=20261216a';
+import { state } from '../state.js?v=20261216a';
+import { escapeHtml, inferCourseSubject, applySubjectTheme } from '../ui.js?v=20261216a';
+import { createLinkRow, createModalController } from '../utils.js?v=20261216a';
+import { renderCourseFcCheckboxes, isAdminFlashcardsLoaded } from './flashcards.js?v=20261216a';
 
 let coursesRosterData = [];
 let courseRosterFilter = 'all';
@@ -197,6 +197,7 @@ function createTestLinkRow(id = '', title = '', url = '', limit = '', questions 
                     <option value="past">Завершено</option>
                 </select>
             </div>
+            <button type="button" class="btn-secondary open-test-url-btn" style="padding: 10px 11px; color: var(--accent);" title="Открыть тест в новой вкладке"><i data-lucide="external-link" style="width: 15px; height: 15px;"></i></button>
             <button class="btn-secondary remove-link-btn" style="padding: 12px; color: var(--error); border-color: #333;" title="удалить">✕</button>
         </div>
     `;
@@ -204,10 +205,27 @@ function createTestLinkRow(id = '', title = '', url = '', limit = '', questions 
     row.querySelector('.test-title').value = title || '';
     row.querySelector('.test-limit').value = limit || '';
     row.querySelector('.test-questions').value = questions || '';
-    row.querySelector('.test-url').value = url || '';
+    const testUrlInput = row.querySelector('.test-url');
+    testUrlInput.value = url || '';
     row.querySelector('.test-status').value = status || 'active';
+
+    const openBtn = row.querySelector('.open-test-url-btn');
+    const syncOpenBtn = () => {
+        const hasUrl = Boolean(testUrlInput.value.trim());
+        openBtn.disabled = !hasUrl;
+        openBtn.style.opacity = hasUrl ? '1' : '0.35';
+    };
+    syncOpenBtn();
+    testUrlInput.addEventListener('input', syncOpenBtn);
+    openBtn.onclick = (e) => {
+        e.preventDefault();
+        const raw = testUrlInput.value.trim();
+        if (raw && !/^(javascript|data|vbscript):/i.test(raw)) window.open(raw, '_blank', 'noopener,noreferrer');
+    };
+
     row.querySelector('.remove-link-btn').onclick = (e) => { e.preventDefault(); row.remove(); state.hasUnsavedAdminChanges = true; };
     document.getElementById('admin-tests-links-container').appendChild(row);
+    if (window.lucide) window.lucide.createIcons({ root: row });
 }
 
 function createCourseCheckpointRow(id = '', title = '', url = '', status = 'gray') {
@@ -230,15 +248,33 @@ function createCourseCheckpointRow(id = '', title = '', url = '', status = 'gray
                     <option value="green">Завершено</option>
                 </select>
             </div>
+            <button type="button" class="btn-secondary open-cp-url-btn" style="padding: 10px 11px; color: var(--accent);" title="Открыть задание среза"><i data-lucide="external-link" style="width: 15px; height: 15px;"></i></button>
             <button class="btn-secondary remove-link-btn" style="padding: 12px; color: var(--error); border-color: #333;" title="удалить">✕</button>
         </div>
     `;
     row.querySelector('.cp-id').value = cpId;
     row.querySelector('.cp-title').value = title || '';
-    row.querySelector('.cp-url').value = url || '';
+    const cpUrlInput = row.querySelector('.cp-url');
+    cpUrlInput.value = url || '';
     row.querySelector('.cp-status').value = status || 'gray';
+
+    const openBtn = row.querySelector('.open-cp-url-btn');
+    const syncOpenBtn = () => {
+        const hasUrl = Boolean(cpUrlInput.value.trim());
+        openBtn.disabled = !hasUrl;
+        openBtn.style.opacity = hasUrl ? '1' : '0.35';
+    };
+    syncOpenBtn();
+    cpUrlInput.addEventListener('input', syncOpenBtn);
+    openBtn.onclick = (e) => {
+        e.preventDefault();
+        const raw = cpUrlInput.value.trim();
+        if (raw && !/^(javascript|data|vbscript):/i.test(raw)) window.open(raw, '_blank', 'noopener,noreferrer');
+    };
+
     row.querySelector('.remove-link-btn').onclick = (e) => { e.preventDefault(); row.remove(); state.hasUnsavedAdminChanges = true; };
     document.getElementById('admin-course-checkpoints-container').appendChild(row);
+    if (window.lucide) window.lucide.createIcons({ root: row });
 }
 
 export function renderCourseSelectOptions(selectEl, preferredSubject = null, prevVal = '', preserveUnsavedOption = false, placeholder = '-- Выберите курс --') {

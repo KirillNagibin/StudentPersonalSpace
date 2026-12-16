@@ -1,7 +1,7 @@
-import { db, doc, getDoc, setDoc } from '../firebase-config.js?v=20261215b';
-import { state } from '../state.js?v=20261215b';
-import { escapeHtml, applySubjectTheme } from '../ui.js?v=20261215b';
-import { bindTwoStepConfirm, copyToClipboardWithFeedback } from '../utils.js?v=20261215b';
+import { db, doc, getDoc, setDoc } from '../firebase-config.js?v=20261216a';
+import { state } from '../state.js?v=20261216a';
+import { escapeHtml, applySubjectTheme } from '../ui.js?v=20261216a';
+import { bindTwoStepConfirm, copyToClipboardWithFeedback } from '../utils.js?v=20261216a';
 
 let adminFcState = {};
 let activeFcTopic = null;

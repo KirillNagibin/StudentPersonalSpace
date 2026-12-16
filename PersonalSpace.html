@@ -8,7 +8,7 @@
     <script src="https://unpkg.com/lucide@latest"></script>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 
-    <link rel="stylesheet" href="./css/styles.css?v=20261215b">
+    <link rel="stylesheet" href="./css/styles.css?v=20261216a">
 </head>
 <body data-theme="physics">
     <div id="login-screen" class="login-screen">
@@ -1019,6 +1019,7 @@
                                             </div>
                                         </div>
 
+                                        <div id="student-modal-workspace" class="student-modal-workspace">
                                         <div class="student-modal-body">
                                             <!-- ПАНЕЛЬ 1: ТЕКУЩЕЕ ЗАНЯТИЕ -->
                                             <div class="student-modal-panel" data-panel="lesson">
@@ -1088,7 +1089,10 @@
                                                 <div class="card">
                                                     <div class="form-row">
                                                         <div class="form-group" style="margin-bottom: 0; flex: 2;"><input type="text" id="arch-t-title-input" class="form-input" placeholder="Тема занятия"></div>
-                                                        <div class="form-group" style="margin-bottom: 0; flex: 2;"><input type="text" id="arch-t-url-input" class="form-input" placeholder="URL материала (через пробел/Enter)"></div>
+                                                        <div class="form-group" style="margin-bottom: 0; flex: 2;">
+                                                            <input type="text" id="arch-t-url-input" class="form-input" placeholder="URL материала (через пробел/Enter)">
+                                                            <div id="arch-t-url-chips" class="link-chips-bar"></div>
+                                                        </div>
                                                         <div class="form-group" style="margin-bottom: 0; flex: 3;"><textarea id="arch-t-notes-input" class="form-input" placeholder="Заметки" rows="2" style="resize: vertical;"></textarea></div>
                                                         <div style="display: flex; flex-direction: column; gap: 6px;">
                                                             <button id="btn-add-arch-topic" class="btn-secondary" style="padding: 10px 16px; flex: 1;">Добавить</button>
@@ -1111,13 +1115,19 @@
 
                                                 <div class="card">
                                                     <div class="form-row">
-                                                        <div style="flex: 2; display: flex; flex-direction: column; gap: 8px;">
+                                                        <div style="flex: 2; display: flex; flex-direction: column; gap: 8px; min-width: 200px;">
                                                             <input type="text" id="arch-h-title-input" class="form-input" placeholder="Название ДЗ">
-                                                            <input type="text" id="arch-h-hwurl-input" class="form-input" placeholder="URL задания (через пробел)">
+                                                            <div>
+                                                                <input type="text" id="arch-h-hwurl-input" class="form-input" placeholder="URL задания (через пробел)">
+                                                                <div id="arch-h-hwurl-chips" class="link-chips-bar"></div>
+                                                            </div>
                                                         </div>
-                                                        <div style="flex: 3; display: flex; flex-direction: column; gap: 8px;">
-                                                            <textarea id="arch-h-solurl-input" class="form-input" placeholder="URL решения (через Enter)" rows="2" style="resize: vertical;"></textarea>
-                                                            <textarea id="arch-h-feedback-input" class="form-input" placeholder="Оценка / Обратная связь" rows="2" style="resize: vertical;"></textarea>
+                                                        <div style="flex: 3; display: flex; flex-direction: column; gap: 8px; min-width: 220px;">
+                                                            <div>
+                                                                <textarea id="arch-h-solurl-input" class="form-input" placeholder="URL решения (через Enter)" rows="2" style="resize: vertical;"></textarea>
+                                                                <div id="arch-h-solurl-chips" class="link-chips-bar"></div>
+                                                            </div>
+                                                            <textarea id="arch-h-feedback-input" class="form-input" placeholder="Оценка / Обратная связь" rows="3" style="resize: vertical;"></textarea>
                                                         </div>
                                                         <div style="display: flex; flex-direction: column; gap: 6px;">
                                                             <button id="btn-add-arch-hw" class="btn-secondary" style="flex: 1; padding: 10px 16px;">Добавить</button>
@@ -1262,6 +1272,22 @@
                                                 </div>
                                             </div>
                                         </div>
+
+                                        <!-- ВСТРОЕННАЯ ПАНЕЛЬ ПРЕДПРОСМОТРА ФОТО И ФАЙЛОВ -->
+                                        <aside id="student-preview-pane" class="student-preview-pane">
+                                            <div class="preview-pane-header">
+                                                <div id="preview-pane-title" class="preview-pane-title">Предпросмотр</div>
+                                                <div class="preview-pane-controls">
+                                                    <button type="button" id="preview-prev-btn" class="preview-ctrl-btn" title="Предыдущий файл (←)"><i data-lucide="chevron-left" style="width: 15px; height: 15px;"></i></button>
+                                                    <button type="button" id="preview-next-btn" class="preview-ctrl-btn" title="Следующий файл (→)"><i data-lucide="chevron-right" style="width: 15px; height: 15px;"></i></button>
+                                                    <a id="preview-open-tab-btn" href="#" target="_blank" rel="noopener noreferrer" class="preview-ctrl-btn" title="Открыть в новой вкладке"><i data-lucide="external-link" style="width: 14px; height: 14px;"></i> Вкладка</a>
+                                                    <button type="button" id="preview-close-btn" class="preview-ctrl-btn" title="Закрыть просмотр"><i data-lucide="x" style="width: 15px; height: 15px;"></i></button>
+                                                </div>
+                                            </div>
+                                            <div id="preview-pane-body" class="preview-pane-body"></div>
+                                            <div id="preview-pane-footer" class="preview-pane-footer"></div>
+                                        </aside>
+                                        </div>
                                     </div>
                                 </div>
                             </div>
@@ -1278,6 +1304,6 @@
         </div>
 
     </div>
-    <script type="module" src="./js/main.js?v=20261215b"></script>
+    <script type="module" src="./js/main.js?v=20261216a"></script>
 </body>
 </html>

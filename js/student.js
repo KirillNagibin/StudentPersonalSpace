@@ -1,7 +1,7 @@
-import { db, doc, getDoc, setDoc, onSnapshot } from './firebase-config.js?v=20261215b';
-import { state } from './state.js?v=20261215b';
-import { buildSkillTreeUrl, hasTestScore, setStudentSubjectUI, createSafeLinkElement, escapeHtml } from './ui.js?v=20261215b';
-import { formatLinksHtml, createModalController } from './utils.js?v=20261215b';
+import { db, doc, getDoc, setDoc, onSnapshot } from './firebase-config.js?v=20261216a';
+import { state } from './state.js?v=20261216a';
+import { buildSkillTreeUrl, hasTestScore, setStudentSubjectUI, createSafeLinkElement, escapeHtml } from './ui.js?v=20261216a';
+import { formatLinksHtml, createModalController } from './utils.js?v=20261216a';
 
 let lastFcPayloadSignature = null;
 let cachedFcPayload = null;
